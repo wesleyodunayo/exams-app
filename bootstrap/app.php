@@ -1,5 +1,9 @@
-<?php declare(strict_types=1);
+<?php
 
+declare(strict_types=1);
+
+use App\Http\Middleware\EnsureSingleDeviceSession;
+use App\Http\Middleware\RecordStaffActivity;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -12,9 +16,12 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        $middleware->web(append: [\App\Http\Middleware\RecordStaffActivity::class]);
+        $middleware->web(append: [
+            EnsureSingleDeviceSession::class,
+            RecordStaffActivity::class,
+        ]);
         $middleware->redirectGuestsTo(fn (Request $request) => $request->is('intern', 'intern/*') ? route('intern.login') : route('login'));
-$middleware->trustProxies(at: '*');
+        $middleware->trustProxies(at: '*');
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(

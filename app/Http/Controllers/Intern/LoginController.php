@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Intern;
 
 use App\Http\Controllers\Controller;
+use App\Support\SingleDeviceSession;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -47,12 +48,23 @@ class LoginController extends Controller
 
         RateLimiter::clear($throttleKey);
         $request->session()->regenerate();
+        $sessionToken = SingleDeviceSession::token($request);
+        Auth::guard('applicant')->user()->forceFill([
+            'active_session_token_hash' => SingleDeviceSession::hashToken($sessionToken),
+        ])->save();
 
         return redirect()->intended(route('intern.dashboard'));
     }
 
     public function destroy(Request $request): RedirectResponse
     {
+        $applicant = Auth::guard('applicant')->user();
+        $sessionToken = $request->session()->get(SingleDeviceSession::SESSION_KEY);
+
+        if (is_string($sessionToken) && $applicant?->active_session_token_hash === SingleDeviceSession::hashToken($sessionToken)) {
+            $applicant->forceFill(['active_session_token_hash' => null])->save();
+        }
+
         Auth::guard('applicant')->logout();
         $request->session()->invalidate();
         $request->session()->regenerateToken();

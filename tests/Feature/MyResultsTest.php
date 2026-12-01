@@ -16,6 +16,7 @@ use App\Models\SectionResult;
 use App\Models\StaffCandidate;
 use App\Models\StaffResultCode;
 use App\Models\User;
+use App\Support\SingleDeviceSession;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\RateLimiter;
@@ -347,7 +348,6 @@ it('does not show an intern a result before they have sat the exam', function ()
     $this->actingAs($f['applicant'], 'applicant')->get(route('intern.dashboard'))->assertOk()->assertDontSee('Passed')->assertDontSee('has completed');
 });
 
-
 // ---- Number and PIN
 
 /** The PIN a candidate was handed at check-in, long since expired for the exam itself. */
@@ -372,6 +372,28 @@ it('shows staff their result when they enter their file number and exam PIN', fu
     pinSignIn('f/900 ', $pin)->assertRedirect(route('myresults.show'));
 
     test()->get(route('myresults.show'))->assertOk()->assertSee($f['exam']->title)->assertSee('Passed')->assertSee('General Knowledge')->assertSee('file number F/900');
+});
+
+it('ends an older result session when another device signs in', function () {
+    $f = sat(['file' => 'F/905']);
+    $pin = pinFor($f['registration']);
+    $firstDeviceToken = 'results-first-device';
+    $secondDeviceToken = 'results-second-device';
+
+    $this->withSession([SingleDeviceSession::SESSION_KEY => $firstDeviceToken])
+        ->post(route('myresults.pin'), ['exam_number' => 'F/905', 'pin' => $pin])
+        ->assertRedirect(route('myresults.show'));
+    expect($f['registration']->fresh()->active_session_token_hash)->toBe(SingleDeviceSession::hashToken($firstDeviceToken));
+
+    $this->withSession([SingleDeviceSession::SESSION_KEY => $secondDeviceToken])
+        ->post(route('myresults.pin'), ['exam_number' => 'F/905', 'pin' => $pin])
+        ->assertRedirect(route('myresults.show'));
+    expect($f['registration']->fresh()->active_session_token_hash)->toBe(SingleDeviceSession::hashToken($secondDeviceToken));
+
+    $this->withSession([
+        'my_results' => ['ids' => [$f['registration']->id], 'via' => 'pin', 'until' => now()->addMinutes(30)->getTimestamp()],
+        SingleDeviceSession::SESSION_KEY => $firstDeviceToken,
+    ])->get(route('myresults.show'))->assertRedirect(route('myresults.request'));
 });
 
 it('works after the exam PIN has expired, but never starts an exam', function () {

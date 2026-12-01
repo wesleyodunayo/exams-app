@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\CandidateAuth;
 use App\Mail\ApplicantOtpMail;
 use App\Models\Applicant;
 use App\Models\ApplicantDocument;
@@ -9,6 +10,7 @@ use App\Models\ExamRegistration;
 use App\Models\ExamSession;
 use App\Models\Intake;
 use App\Models\User;
+use App\Support\SingleDeviceSession;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Mail;
@@ -111,6 +113,7 @@ it('registers an applicant, issues an application number and emails a code', fun
 
     Mail::assertSent(ApplicantOtpMail::class, fn ($m) => $m->hasTo('ada@example.com'));
     $this->assertAuthenticatedAs($applicant, 'applicant');
+    expect($applicant->fresh()->active_session_token_hash)->not->toBeNull();
 });
 
 it('blocks duplicate email and phone at registration', function () {
@@ -198,9 +201,30 @@ it('signs in with email and password and rejects a wrong password', function () 
     $this->post(route('intern.login.store'), ['email' => 'ada@example.com', 'password' => 'nope'])->assertSessionHasErrors('email');
     $this->assertGuest('applicant');
 
-    $this->post(route('intern.login.store'), ['email' => 'ADA@example.com', 'password' => 'Password123'])
+    $firstDeviceToken = 'intern-first-device';
+    $secondDeviceToken = 'intern-second-device';
+
+    $this->withSession([SingleDeviceSession::SESSION_KEY => $firstDeviceToken])
+        ->post(route('intern.login.store'), ['email' => 'ADA@example.com', 'password' => 'Password123'])
         ->assertRedirect(route('intern.dashboard'));
     $this->assertAuthenticatedAs($a, 'applicant');
+    expect($a->fresh()->active_session_token_hash)->toBe(SingleDeviceSession::hashToken($firstDeviceToken));
+
+    $this->withSession([SingleDeviceSession::SESSION_KEY => $secondDeviceToken])
+        ->post(route('intern.login.store'), ['email' => 'ADA@example.com', 'password' => 'Password123'])
+        ->assertRedirect(route('intern.dashboard'));
+    expect($a->fresh()->active_session_token_hash)->toBe(SingleDeviceSession::hashToken($secondDeviceToken));
+});
+
+it('ends an older intern session when another device becomes active', function () {
+    $a = applicant(openIntake());
+    $a->forceFill(['active_session_token_hash' => SingleDeviceSession::hashToken('another-device-session')])->save();
+
+    $this->actingAs($a, 'applicant')
+        ->get(route('intern.dashboard'))
+        ->assertRedirect(route('intern.login'));
+
+    $this->assertGuest('applicant');
 });
 
 it('sends signed-out visitors to the right sign-in page', function () {
@@ -453,8 +477,26 @@ it('lets an approved intern sign in on exam day with the application number and 
     ]);
     $pin = $registration->fresh()->issuePin();
 
-    $this->post(route('candidate.login.store'), ['exam_number' => strtolower($a->application_number), 'pin' => $pin])
+    $firstDeviceToken = 'candidate-first-device';
+    $secondDeviceToken = 'candidate-second-device';
+
+    $this->withSession([SingleDeviceSession::SESSION_KEY => $firstDeviceToken])
+        ->post(route('candidate.login.store'), ['exam_number' => strtolower($a->application_number), 'pin' => $pin])
         ->assertRedirect(route('candidate.dashboard'));
+
+    expect($registration->fresh()->active_session_token_hash)->toBe(SingleDeviceSession::hashToken($firstDeviceToken));
+
+    $this->withSession([SingleDeviceSession::SESSION_KEY => $secondDeviceToken])
+        ->post(route('candidate.login.store'), ['exam_number' => strtolower($a->application_number), 'pin' => $pin])
+        ->assertRedirect(route('candidate.dashboard'));
+    expect($registration->fresh()->active_session_token_hash)->toBe(SingleDeviceSession::hashToken($secondDeviceToken));
+
+    $this->withSession([
+        CandidateAuth::SESSION_KEY => $registration->id,
+        SingleDeviceSession::SESSION_KEY => $firstDeviceToken,
+    ])
+        ->get(route('candidate.dashboard'))
+        ->assertRedirect(route('candidate.login'));
 });
 
 // ---- Several credentials and supporting documents ----

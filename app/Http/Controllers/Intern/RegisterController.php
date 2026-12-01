@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Intern;
 use App\Http\Controllers\Controller;
 use App\Models\Applicant;
 use App\Models\Intake;
+use App\Support\SingleDeviceSession;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -54,6 +55,8 @@ class RegisterController extends Controller
 
         Auth::guard('applicant')->login($applicant);
         $request->session()->regenerate();
+        $sessionToken = SingleDeviceSession::token($request);
+        $applicant->forceFill(['active_session_token_hash' => SingleDeviceSession::hashToken($sessionToken)])->save();
 
         $applicant->sendEmailOtp();
 

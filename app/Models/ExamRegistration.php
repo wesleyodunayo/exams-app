@@ -16,7 +16,7 @@ class ExamRegistration extends Model
 {
     protected $guarded = [];
 
-    protected $hidden = ['pin_hash'];
+    protected $hidden = ['pin_hash', 'active_session_token_hash'];
 
     protected function casts(): array
     {

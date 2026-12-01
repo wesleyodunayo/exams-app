@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Candidate;
 use App\Http\Controllers\Controller;
 use App\Http\Middleware\CandidateAuth;
 use App\Models\ExamRegistration;
+use App\Support\SingleDeviceSession;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
@@ -70,6 +71,8 @@ class CandidateLoginController extends Controller
         $registration->resetPinAttempts();
 
         $request->session()->regenerate();
+        $sessionToken = SingleDeviceSession::token($request);
+        $registration->forceFill(['active_session_token_hash' => SingleDeviceSession::hashToken($sessionToken)])->save();
         $request->session()->put(CandidateAuth::SESSION_KEY, $registration->id);
 
         return redirect()->route('candidate.dashboard');
@@ -77,6 +80,13 @@ class CandidateLoginController extends Controller
 
     public function destroy(Request $request): RedirectResponse
     {
+        $registration = ExamRegistration::find($request->session()->get(CandidateAuth::SESSION_KEY));
+        $sessionToken = $request->session()->get(SingleDeviceSession::SESSION_KEY);
+
+        if (is_string($sessionToken) && $registration?->active_session_token_hash === SingleDeviceSession::hashToken($sessionToken)) {
+            $registration->forceFill(['active_session_token_hash' => null])->save();
+        }
+
         $request->session()->forget(CandidateAuth::SESSION_KEY);
         $request->session()->invalidate();
         $request->session()->regenerateToken();

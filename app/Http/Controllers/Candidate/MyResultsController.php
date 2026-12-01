@@ -9,6 +9,7 @@ use App\Models\StaffCandidate;
 use App\Models\StaffResultCode;
 use App\Support\Audit;
 use App\Support\CandidateResults;
+use App\Support\SingleDeviceSession;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -216,6 +217,10 @@ class MyResultsController extends Controller
     private function open(Request $request, array $registrationIds, string $via): void
     {
         $request->session()->regenerate();
+        $sessionToken = SingleDeviceSession::token($request);
+        ExamRegistration::whereIn('id', $registrationIds)->update([
+            'active_session_token_hash' => SingleDeviceSession::hashToken($sessionToken),
+        ]);
         $request->session()->put(self::SESSION, [
             'ids' => $registrationIds,
             'via' => $via,
@@ -229,6 +234,20 @@ class MyResultsController extends Controller
         $held = $request->session()->get(self::SESSION);
 
         if (! is_array($held) || ($held['until'] ?? 0) < now()->getTimestamp() || empty($held['ids'])) {
+            $request->session()->forget(self::SESSION);
+
+            return null;
+        }
+
+        $sessionToken = $request->session()->get(SingleDeviceSession::SESSION_KEY);
+        $registrationIds = array_values(array_unique($held['ids']));
+
+        if (
+            ! is_string($sessionToken)
+            || ExamRegistration::whereIn('id', $registrationIds)
+                ->where('active_session_token_hash', SingleDeviceSession::hashToken($sessionToken))
+                ->count() !== count($registrationIds)
+        ) {
             $request->session()->forget(self::SESSION);
 
             return null;

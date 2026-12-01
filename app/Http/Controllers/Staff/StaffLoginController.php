@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Staff;
 
 use App\Enums\StaffRole;
 use App\Http\Controllers\Controller;
+use App\Support\SingleDeviceSession;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -64,13 +65,25 @@ class StaffLoginController extends Controller
 
         RateLimiter::clear($throttleKey);
         $request->session()->regenerate();
-        Auth::user()->forceFill(['last_login_at' => now()])->save();
+        $sessionToken = SingleDeviceSession::token($request);
+        Auth::user()->forceFill([
+            'active_session_token_hash' => SingleDeviceSession::hashToken($sessionToken),
+            'last_login_at' => now(),
+        ])->save();
 
         return redirect()->intended(route('staff.dashboard'));
     }
 
     public function destroy(Request $request): RedirectResponse
     {
+        $user = Auth::user();
+
+        $sessionToken = $request->session()->get(SingleDeviceSession::SESSION_KEY);
+
+        if (is_string($sessionToken) && $user?->active_session_token_hash === SingleDeviceSession::hashToken($sessionToken)) {
+            $user->forceFill(['active_session_token_hash' => null])->save();
+        }
+
         Auth::logout();
         $request->session()->invalidate();
         $request->session()->regenerateToken();

@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use App\Models\ExamRegistration;
+use App\Support\SingleDeviceSession;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -21,6 +22,15 @@ class CandidateAuth
         $registration = $id ? ExamRegistration::with('examSession')->find($id) : null;
 
         if (! $registration || ! $registration->canStillSignIn()) {
+            $request->session()->forget(self::SESSION_KEY);
+
+            return redirect()->route('candidate.login');
+        }
+
+        $activeSessionTokenHash = $registration->active_session_token_hash;
+        $sessionToken = $request->session()->get(SingleDeviceSession::SESSION_KEY);
+
+        if ($activeSessionTokenHash && (! is_string($sessionToken) || ! hash_equals($activeSessionTokenHash, SingleDeviceSession::hashToken($sessionToken)))) {
             $request->session()->forget(self::SESSION_KEY);
 
             return redirect()->route('candidate.login');

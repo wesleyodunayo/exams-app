@@ -28,6 +28,7 @@ use App\Services\AttemptService;
 use App\Services\KeyCorrectionService;
 use App\Services\RankingService;
 use App\Support\Settings;
+use App\Support\SingleDeviceSession;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Mail;
 
@@ -132,7 +133,17 @@ function rmkMark(array $world, ExamRegistration $registration, array $answers): 
 /** A reading session, as MyResultsController opens one after a correct number and PIN. */
 function rmkReading(ExamRegistration ...$registrations): array
 {
-    return ['my_results' => ['ids' => collect($registrations)->pluck('id')->all(), 'via' => 'pin', 'until' => now()->addMinutes(30)->getTimestamp()]];
+    $token = 'test-device-token';
+    $registrationIds = collect($registrations)->pluck('id')->all();
+
+    foreach ($registrations as $registration) {
+        $registration->forceFill(['active_session_token_hash' => SingleDeviceSession::hashToken($token)])->save();
+    }
+
+    return [
+        'my_results' => ['ids' => $registrationIds, 'via' => 'pin', 'until' => now()->addMinutes(30)->getTimestamp()],
+        SingleDeviceSession::SESSION_KEY => $token,
+    ];
 }
 
 function rmkAskFor(array $world, int $who = 0, array $o = []): Appeal

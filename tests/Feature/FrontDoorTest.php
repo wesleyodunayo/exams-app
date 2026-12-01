@@ -2,6 +2,7 @@
 
 use App\Models\Intake;
 use App\Models\User;
+use App\Support\SingleDeviceSession;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
 uses(RefreshDatabase::class);
@@ -34,6 +35,34 @@ it('shows every staff role a dashboard with the sidebar', function () {
             ->assertSee('Skip to content')
             ->assertSee('Sign out');
     }
+});
+
+it('ends an older staff session when another device becomes active', function () {
+    $user = User::factory()->create();
+    $user->forceFill([
+        'role' => 'exam_officer',
+        'is_active' => true,
+        'must_change_password' => false,
+    ])->save();
+
+    $firstDeviceToken = 'staff-first-device';
+    $secondDeviceToken = 'staff-second-device';
+
+    $this->withSession([SingleDeviceSession::SESSION_KEY => $firstDeviceToken])
+        ->post(route('login.store'), ['email' => $user->email, 'password' => 'password'])
+        ->assertRedirect(route('staff.dashboard'));
+
+    expect($user->fresh()->active_session_token_hash)->toBe(SingleDeviceSession::hashToken($firstDeviceToken));
+
+    $this->withSession([SingleDeviceSession::SESSION_KEY => $secondDeviceToken])
+        ->post(route('login.store'), ['email' => $user->email, 'password' => 'password'])
+        ->assertRedirect(route('staff.dashboard'));
+
+    expect($user->fresh()->active_session_token_hash)->toBe(SingleDeviceSession::hashToken($secondDeviceToken));
+
+    $this->actingAs($user->fresh())->withSession([SingleDeviceSession::SESSION_KEY => $firstDeviceToken])
+        ->get(route('staff.dashboard'))->assertRedirect(route('login'));
+    $this->assertGuest('web');
 });
 
 it('carries the ExamSphere name and no hospital branding', function () {

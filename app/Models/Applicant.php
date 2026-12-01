@@ -44,7 +44,7 @@ class Applicant extends Authenticatable
 
     protected $guarded = [];
 
-    protected $hidden = ['password', 'remember_token', 'email_otp_hash'];
+    protected $hidden = ['password', 'remember_token', 'email_otp_hash', 'active_session_token_hash'];
 
     protected function casts(): array
     {
