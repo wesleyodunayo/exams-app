@@ -1,4 +1,4 @@
-<?php
+<?php declare(strict_types=1);
 
 namespace App\Http\Controllers\Results;
 
@@ -30,7 +30,8 @@ class ResultController extends Controller
     /** Exams that have results, or are scheduled or closed. */
     public function index(): View
     {
-        $withResults = Result::select('exam_id', DB::raw('count(*) as submitted'), DB::raw('sum(case when passed = 1 then 1 else 0 end) as passed'), DB::raw('avg(percentage) as average'))
+        // Postgres has a real boolean type, so compare it directly instead of "= 1".
+        $withResults = Result::select('exam_id', DB::raw('count(*) as submitted'), DB::raw('sum(case when passed then 1 else 0 end) as passed'), DB::raw('avg(percentage) as average'))
             ->groupBy('exam_id')->get()->keyBy('exam_id');
 
         $exams = Exam::with('category')
@@ -119,6 +120,7 @@ class ResultController extends Controller
     {
         $exam->load('sections');
 
+        // Same boolean fix as index(): compare is_correct directly instead of "= 1".
         $stats = DB::table('attempt_questions as aq')
             ->join('attempts as a', 'a.id', '=', 'aq.attempt_id')
             ->join('exam_registrations as r', 'r.id', '=', 'a.exam_registration_id')
@@ -127,7 +129,7 @@ class ResultController extends Controller
             ->select(
                 'pq.question_id', 'pq.exam_section_id',
                 DB::raw('count(*) as total'),
-                DB::raw('sum(case when aq.is_correct = 1 then 1 else 0 end) as correct'),
+                DB::raw('sum(case when aq.is_correct then 1 else 0 end) as correct'),
                 DB::raw('sum(case when aq.is_correct is null then 1 else 0 end) as unanswered'),
                 DB::raw("sum(case when aq.status = 'timed_out' then 1 else 0 end) as timed_out")
             )
