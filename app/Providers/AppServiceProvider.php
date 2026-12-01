@@ -1,4 +1,4 @@
-<?php
+<?php declare(strict_types=1);
 
 namespace App\Providers;
 
@@ -25,6 +25,7 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+
         // Staff sign-ins. Candidate and applicant sign-ins have their own records.
         Event::listen(Login::class, function (Login $e) {
             if ($e->guard === 'web') {
@@ -47,5 +48,9 @@ class AppServiceProvider extends ServiceProvider
                 Audit::record('auth.logout', 'accounts', 'Signed out', ['actor' => $e->user]);
             }
         });
+
+        if (app()->environment('production')) {
+    \Illuminate\Support\Facades\URL::forceScheme('https');
+}
     }
 }
