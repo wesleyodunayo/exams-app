@@ -10,6 +10,7 @@
      data-total-ms="{{ $aq->seconds_allowed * 1000 }}"
      data-save-url="{{ route('candidate.exam.answer') }}"
      data-event-url="{{ route('candidate.exam.event') }}"
+     data-state-url="{{ route('candidate.exam.state') }}"
      data-warn-seconds="{{ \App\Support\Settings::int('exam.warn_seconds') }}"
      data-critical-seconds="{{ \App\Support\Settings::int('exam.critical_seconds') }}"
      data-tab-grace-ms="{{ \App\Support\Settings::int('exam.tab_grace_seconds') * 1000 }}">
@@ -90,6 +91,15 @@
         }
     }
     setInterval(tick, 200); tick();
+
+    // ---- Paused by the invigilator: stop the clock on screen as soon as the server says so ----
+    setInterval(async () => {
+        if (leaving || timeUp) return;
+        try {
+            const r = await fetch(root.dataset.stateUrl, { headers: { 'Accept': 'application/json' } });
+            if (r.ok && (await r.json()).paused) { leaving = true; location.reload(); }
+        } catch (e) { /* offline: the server clock still decides */ }
+    }, 6000);
 
     // ---- Autosave ----
     let saving = Promise.resolve();

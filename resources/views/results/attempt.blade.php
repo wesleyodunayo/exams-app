@@ -17,12 +17,19 @@
         <h1 class="text-2xl font-bold">{{ $candidate?->full_name ?? 'Candidate' }}</h1>
         <p class="font-mono text-sm {{ $muted }}">{{ $candidate?->file_number ?? $candidate?->application_number }} · started {{ $attempt->started_at->format('j M, g:i A') }}@if ($attempt->submitted_at), submitted {{ $attempt->submitted_at->format('g:i A') }} ({{ str_replace('_', ' ', $attempt->submit_reason) }})@endif</p>
     </div>
+    <div class="flex flex-col items-end gap-2">
+    @if ($appeals->isNotEmpty())
+        <a href="{{ route('appeals.show', $appeals->first()) }}" class="text-sm font-semibold text-blue-700 hover:underline dark:text-blue-400">Remark {{ $appeals->first()->reference }} ({{ $appeals->first()->statusLabel() }})</a>
+    @elseif ($result)
+        <a href="{{ route('appeals.create', $registration) }}" class="text-sm font-semibold text-blue-700 hover:underline dark:text-blue-400">Log a remark request</a>
+    @endif
     @if ($result)
         <div class="text-right">
             <div class="text-3xl font-bold tabular-nums">{{ $num($result->total_marks) }}<span class="text-lg font-normal {{ $muted }}"> / {{ $num($result->max_marks) }}</span></div>
             <span class="rounded-full px-2.5 py-0.5 text-xs font-semibold {{ $result->passed ? 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200' : 'bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200' }}">{{ $result->passed ? 'Pass' : 'Fail' }} · {{ $num($result->percentage) }}%{{ $rank ? ' · rank '.$rank : '' }}</span>
         </div>
     @endif
+    </div>
 </div>
 
 <div class="grid items-start gap-5 lg:grid-cols-3">
@@ -54,7 +61,8 @@
                         $q = $aq->paperQuestion->question;
                         $opts = $q->options->keyBy('id');
                         $picked = collect($aq->selected_option_ids ?? [])->map(fn ($id) => $opts[$id]->body ?? '?');
-                        $right = $q->options->where('is_correct', true)->pluck('body');
+                        $fixed = $corrections[$q->id] ?? null; // a corrected key for this exam, if there is one
+                        $right = $fixed ? $q->options->whereIn('id', $fixed->new_option_ids)->pluck('body') : $q->options->where('is_correct', true)->pluck('body');
                     @endphp
                     <li class="rounded-lg border p-3 {{ $aq->is_correct === true ? 'border-green-300 dark:border-green-700' : ($aq->is_correct === false ? 'border-red-300 dark:border-red-800' : 'border-slate-200 dark:border-slate-700') }}">
                         <div class="flex items-start justify-between gap-3">
@@ -67,7 +75,7 @@
                         <div class="mt-1 text-xs {{ $muted }}">{{ $aq->section?->title }}</div>
                         <div class="mt-2 grid gap-1 text-sm sm:grid-cols-2">
                             <div><span class="text-xs {{ $muted }}">Chose:</span> {{ $picked->isEmpty() ? '—' : $picked->implode('; ') }}</div>
-                            <div><span class="text-xs {{ $muted }}">Correct:</span> {{ $right->implode('; ') }}</div>
+                            <div><span class="text-xs {{ $muted }}">Correct:</span> {{ $right->implode('; ') }} @if ($fixed)<span class="chip chip-warn ml-1">key corrected</span>@endif</div>
                         </div>
                     </li>
                 @endforeach

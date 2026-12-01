@@ -106,9 +106,24 @@ class Applicant extends Authenticatable
         return in_array($this->status, ['draft', 'returned'], true) && (bool) $this->intake?->isOpen();
     }
 
+    /** The most credentials and supporting documents one applicant may upload. */
+    public const MAX_DOCUMENTS = 8;
+
+    public function documents(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(ApplicantDocument::class)->orderBy('id');
+    }
+
+    /** How many documents the applicant must upload before they can submit (a system setting). */
+    public static function minDocuments(): int
+    {
+        return \App\Support\Settings::int('intern.min_documents');
+    }
+
     public function profileIsComplete(): bool
     {
-        return $this->exam_category_id && $this->phone && $this->passport_path && $this->credential_path;
+        return $this->exam_category_id && $this->phone && $this->passport_path
+            && $this->documents()->count() >= self::minDocuments();
     }
 
     // ---- Application number ----

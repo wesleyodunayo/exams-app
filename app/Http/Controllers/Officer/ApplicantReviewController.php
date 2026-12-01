@@ -47,7 +47,7 @@ class ApplicantReviewController extends Controller
 
     public function show(Applicant $applicant): View
     {
-        $applicant->load(['category', 'intake', 'reviewer']);
+        $applicant->load(['category', 'intake', 'reviewer', 'documents']);
 
         $registration = $applicant->registrations()->with(['exam', 'examSession'])->latest('id')->first();
 
@@ -60,12 +60,20 @@ class ApplicantReviewController extends Controller
 
     public function document(Applicant $applicant, string $kind): BinaryFileResponse
     {
-        abort_unless(in_array($kind, ['passport', 'credential'], true), 404);
+        abort_unless($kind === 'passport', 404);
 
-        $path = $applicant->{$kind.'_path'};
+        $path = $applicant->passport_path;
         abort_unless($path && Storage::disk('local')->exists($path), 404);
 
         return response()->file(Storage::disk('local')->path($path));
+    }
+
+    /** One of the applicant's credentials or supporting documents. */
+    public function documentFile(Applicant $applicant, \App\Models\ApplicantDocument $document): BinaryFileResponse
+    {
+        abort_unless($document->applicant_id === $applicant->id && Storage::disk('local')->exists($document->path), 404);
+
+        return response()->file(Storage::disk('local')->path($document->path));
     }
 
     /**

@@ -16,7 +16,13 @@ class ExamSession extends Model
         return [
             'starts_at' => 'datetime',
             'ends_at' => 'datetime',
+            'paused_at' => 'datetime',
         ];
+    }
+
+    public function isPaused(): bool
+    {
+        return $this->paused_at !== null;
     }
 
     public function exam(): BelongsTo

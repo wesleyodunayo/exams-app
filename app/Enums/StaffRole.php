@@ -49,6 +49,7 @@ enum StaffRole: string
 
         if (in_array($this, [self::ExamOfficer, self::SuperAdmin, self::Committee], true)) {
             $links[] = ['Results', 'results.index', 'results.*'];
+            $links[] = ['Remarks', 'appeals.index', 'appeals.*'];
         }
 
         if ($this === self::SuperAdmin) {
@@ -72,6 +73,7 @@ enum StaffRole: string
                 ['Question bank', 'Browse, review and manage all questions.', 'bank.questions.index'],
                 ['Topics', 'Topics that questions are filed under.', 'bank.topics.index'],
                 ['Results', 'Rankings, release and reports for every exam.', 'results.index'],
+                ['Remarks', 'Requests from candidates to have a result checked, and what was decided.', 'appeals.index'],
                 ['Staff accounts and roles', 'Create staff accounts, assign roles, reset passwords, deactivate accounts.', 'admin.staff.index'],
                 ['System settings', 'Check-in, PIN, clock and password rules for the whole system.', 'admin.settings.edit'],
                 ['Audit log', 'Who changed what, and when. Read-only.', 'audit.index'],
@@ -86,6 +88,7 @@ enum StaffRole: string
                 ['Sittings and seats', 'Open an exam, then Sittings: schedule sittings and assign candidates to seats.', 'officer.exams.index'],
                 ['Exam-day check-in', 'Check candidates in, give out PINs, admit them and unlock accounts.', 'invigilator.sittings.index'],
                 ['Results', 'Rankings, shortlists, release and reports for every exam.', 'results.index'],
+                ['Remarks', 'Check a result when a candidate asks, and record the decision.', 'appeals.index'],
             ],
             self::Author => [
                 ['My questions', 'Write questions and send them for review.', 'bank.questions.index'],
@@ -103,6 +106,7 @@ enum StaffRole: string
             self::Committee => [
                 ['Results and rankings', 'Section scores, totals and ranks per exam.', 'results.index'],
                 ['Reports', 'Export ranked results to Excel (CSV) or print them.', 'results.index'],
+                ['Remarks', 'See requests to check a result and how they were decided. Read-only.', 'appeals.index'],
                 ['Audit log', 'Who did what, and when. Read-only.', 'audit.index'],
             ],
         };

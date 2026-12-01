@@ -107,6 +107,8 @@ class ResultController extends Controller
             'candidate' => $candidate,
             'result' => $attempt->result,
             'questions' => $questions,
+            'corrections' => \App\Models\AnswerKeyCorrection::where('exam_id', $registration->exam_id)->orderBy('id')->get()->keyBy('question_id'),
+            'appeals' => \App\Models\Appeal::where('exam_registration_id', $registration->id)->latest('id')->get(),
             'events' => $attempt->events()->orderBy('id')->get(),
             'rank' => $attempt->result ? $this->ranking->ranked($registration->exam)->firstWhere(fn ($r) => $r['result']->id === $attempt->result->id)['rank'] ?? null : null,
         ]);

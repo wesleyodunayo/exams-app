@@ -2,6 +2,7 @@
 
 use App\Mail\ApplicantOtpMail;
 use App\Models\Applicant;
+use App\Models\ApplicantDocument;
 use App\Models\Exam;
 use App\Models\ExamCategory;
 use App\Models\ExamRegistration;
@@ -68,10 +69,15 @@ function officer(string $role = 'exam_officer'): User
 
 function submittedApplicant(Intake $intake, ExamCategory $category): Applicant
 {
-    return applicant($intake, [
+    $a = applicant($intake, [
         'exam_category_id' => $category->id, 'status' => 'submitted', 'submitted_at' => now(),
-        'passport_path' => 'applicants/x/passport.jpg', 'credential_path' => 'applicants/x/credential.pdf',
+        'passport_path' => 'applicants/x/passport.jpg',
     ]);
+    foreach (['Degree certificate', 'Statement of result'] as $i => $label) {
+        ApplicantDocument::create(['applicant_id' => $a->id, 'label' => $label, 'original_name' => "doc{$i}.pdf", 'path' => "applicants/x/doc{$i}.pdf"]);
+    }
+
+    return $a;
 }
 
 // ---- Registration and email code ----
@@ -220,14 +226,19 @@ it('saves the profile and stores documents privately', function () {
         'surname' => 'Okafor', 'first_name' => 'Ada', 'phone' => $a->phone, 'exam_category_id' => $category->id,
         'professional_reg_no' => ' ph/123 ',
         'passport' => pngFile('me.png'),
-        'credential' => UploadedFile::fake()->create('degree.pdf', 200, 'application/pdf'),
+        'documents' => [
+            ['label' => 'Degree certificate', 'file' => UploadedFile::fake()->create('degree.pdf', 200, 'application/pdf')],
+            ['label' => '', 'file' => UploadedFile::fake()->create('result.pdf', 100, 'application/pdf')],
+        ],
     ])->assertRedirect(route('intern.profile.edit'));
 
     $a->refresh();
     expect($a->exam_category_id)->toBe($category->id)
         ->and($a->professional_reg_no)->toBe('PH/123')
         ->and($a->profileIsComplete())->toBeTrue();
-    Storage::disk('local')->assertExists([$a->passport_path, $a->credential_path]);
+    Storage::disk('local')->assertExists($a->passport_path);
+    Storage::disk('local')->assertExists($a->documents->pluck('path')->all());
+    expect($a->documents)->toHaveCount(2)->and($a->documents[0]->label)->toBe('Degree certificate')->and($a->documents[1]->label)->toBeNull();
 
     $this->actingAs($a, 'applicant')->get(route('intern.documents.show', 'passport'))->assertOk();
 });
@@ -238,8 +249,9 @@ it('will not accept a document that is not an image or pdf', function () {
 
     $this->actingAs($a, 'applicant')->put(route('intern.profile.update'), [
         'surname' => 'Okafor', 'first_name' => 'Ada', 'phone' => $a->phone, 'exam_category_id' => discipline()->id,
-        'credential' => UploadedFile::fake()->create('virus.exe', 10, 'application/octet-stream'),
-    ])->assertSessionHasErrors('credential');
+        'documents' => [['label' => 'Bad', 'file' => UploadedFile::fake()->create('virus.exe', 10, 'application/octet-stream')]],
+    ])->assertSessionHasErrors('documents.0.file');
+    expect(ApplicantDocument::count())->toBe(0);
 });
 
 it('blocks a phone or registration number another applicant already uses', function () {
@@ -270,7 +282,10 @@ it('submits a complete application', function () {
     $this->actingAs($a, 'applicant')->put(route('intern.profile.submit'), [
         'surname' => 'Okafor', 'first_name' => 'Ada', 'phone' => $a->phone, 'exam_category_id' => discipline()->id,
         'passport' => pngFile(),
-        'credential' => UploadedFile::fake()->create('degree.pdf', 100, 'application/pdf'),
+        'documents' => [
+            ['label' => 'Degree', 'file' => UploadedFile::fake()->create('degree.pdf', 100, 'application/pdf')],
+            ['label' => 'Licence', 'file' => UploadedFile::fake()->create('licence.jpg', 100, 'image/jpeg')],
+        ],
     ])->assertRedirect(route('intern.dashboard'));
 
     expect($a->fresh()->status)->toBe('submitted')->and($a->fresh()->submitted_at)->not->toBeNull();
@@ -440,4 +455,156 @@ it('lets an approved intern sign in on exam day with the application number and 
 
     $this->post(route('candidate.login.store'), ['exam_number' => strtolower($a->application_number), 'pin' => $pin])
         ->assertRedirect(route('candidate.dashboard'));
+});
+
+// ---- Several credentials and supporting documents ----
+
+/** The basic profile fields every save needs. */
+function profileFields(Applicant $a, array $more = []): array
+{
+    return ['surname' => 'Okafor', 'first_name' => 'Ada', 'phone' => $a->phone, 'exam_category_id' => ExamCategory::firstOrCreate(['code' => 'NUR'], ['kind' => 'intern_discipline', 'name' => 'Nursing'])->id] + $more;
+}
+
+function docRow(string $name = 'degree.pdf', string $label = ''): array
+{
+    return ['label' => $label, 'file' => UploadedFile::fake()->create($name, 100, 'application/pdf')];
+}
+
+it('shows an Add another document button and starts with enough rows for the minimum', function () {
+    $a = applicant(openIntake());
+
+    $this->actingAs($a, 'applicant')->get(route('intern.profile.edit'))->assertOk()
+        ->assertSee('Add another document')->assertSee('Upload at least')->assertSee('You still need to upload 2 more documents')
+        ->assertSee('documents[__i__][file]', false);
+});
+
+it('stores several documents added in one go, each with its own label', function () {
+    Storage::fake('local');
+    $a = applicant(openIntake());
+
+    $this->actingAs($a, 'applicant')->put(route('intern.profile.update'), profileFields($a, ['documents' => [
+        docRow('degree.pdf', 'Degree certificate'), docRow('licence.pdf', 'Professional licence'), docRow('nysc.pdf'),
+    ]]))->assertRedirect(route('intern.profile.edit'))->assertSessionHasNoErrors();
+
+    $docs = $a->fresh()->documents;
+    expect($docs)->toHaveCount(3)->and($docs->pluck('label')->all())->toBe(['Degree certificate', 'Professional licence', null])
+        ->and($docs[2]->displayName())->toBe('nysc.pdf');
+    Storage::disk('local')->assertExists($docs->pluck('path')->all());
+
+    // Adding more later keeps the earlier ones
+    $this->actingAs($a, 'applicant')->put(route('intern.profile.update'), profileFields($a, ['documents' => [docRow('extra.pdf', 'Extra')]]))->assertSessionHasNoErrors();
+    expect($a->fresh()->documents)->toHaveCount(4);
+});
+
+it('ignores rows left empty', function () {
+    Storage::fake('local');
+    $a = applicant(openIntake());
+
+    $this->actingAs($a, 'applicant')->put(route('intern.profile.update'), profileFields($a, ['documents' => [['label' => 'Nothing chosen'], docRow('real.pdf')]]))->assertSessionHasNoErrors();
+
+    expect($a->fresh()->documents)->toHaveCount(1);
+});
+
+it('will not submit with fewer documents than the minimum, but will with enough', function () {
+    Storage::fake('local');
+    $a = applicant(openIntake());
+    $fields = profileFields($a, ['passport' => pngFile()]);
+
+    $this->actingAs($a, 'applicant')->put(route('intern.profile.submit'), $fields + ['documents' => [docRow()]])
+        ->assertRedirect(route('intern.profile.edit'))->assertSessionHas('error', fn ($e) => str_contains($e, 'at least 2 documents'));
+    expect($a->fresh()->status)->toBe('draft')->and($a->fresh()->documents)->toHaveCount(1);
+
+    $this->actingAs($a, 'applicant')->put(route('intern.profile.submit'), profileFields($a, ['documents' => [docRow('second.pdf')]]))->assertRedirect(route('intern.dashboard'));
+    expect($a->fresh()->status)->toBe('submitted');
+});
+
+it('follows the minimum set in system settings', function () {
+    Storage::fake('local');
+    app(\App\Support\Settings::class)->save(['intern.min_documents' => 1], null);
+    $a = applicant(openIntake());
+
+    $this->actingAs($a, 'applicant')->put(route('intern.profile.submit'), profileFields($a, ['passport' => pngFile(), 'documents' => [docRow()]]))->assertRedirect(route('intern.dashboard'));
+    expect($a->fresh()->status)->toBe('submitted');
+
+    app(\App\Support\Settings::class)->save(['intern.min_documents' => 4], null);
+    $b = applicant(openIntake(['name' => 'Second', 'year' => 2028]));
+    $this->actingAs($b, 'applicant')->put(route('intern.profile.submit'), profileFields($b, ['passport' => pngFile(), 'documents' => [docRow(), docRow('b.pdf'), docRow('c.pdf')]]))->assertSessionHas('error');
+    expect($b->fresh()->status)->toBe('draft');
+});
+
+it('caps the number of documents and keeps nothing when over the cap', function () {
+    Storage::fake('local');
+    $a = applicant(openIntake());
+    $max = Applicant::MAX_DOCUMENTS;
+
+    $this->actingAs($a, 'applicant')->put(route('intern.profile.update'), profileFields($a, ['documents' => collect(range(1, $max))->map(fn ($i) => docRow("d{$i}.pdf"))->all()]))->assertSessionHasNoErrors();
+    expect($a->fresh()->documents)->toHaveCount($max);
+
+    $this->actingAs($a, 'applicant')->put(route('intern.profile.update'), profileFields($a, ['documents' => [docRow('one-too-many.pdf')]]))->assertSessionHasErrors('documents');
+    expect($a->fresh()->documents)->toHaveCount($max);
+
+    $this->actingAs($a, 'applicant')->get(route('intern.profile.edit'))->assertOk()->assertDontSee('Add another document')->assertSee('reached the limit');
+});
+
+it('checks every row: wrong type or too large rejects the whole save', function () {
+    Storage::fake('local');
+    $a = applicant(openIntake());
+
+    $this->actingAs($a, 'applicant')->put(route('intern.profile.update'), profileFields($a, ['documents' => [
+        docRow('good.pdf'), ['label' => 'Huge', 'file' => UploadedFile::fake()->create('huge.pdf', 6000, 'application/pdf')],
+    ]]))->assertSessionHasErrors('documents.1.file');
+
+    expect($a->fresh()->documents)->toHaveCount(0);
+});
+
+it('lets an applicant open and remove only their own documents, and only while editable', function () {
+    Storage::fake('local');
+    $intake = openIntake();
+    $mine = applicant($intake);
+    $other = applicant($intake);
+
+    $this->actingAs($mine, 'applicant')->put(route('intern.profile.update'), profileFields($mine, ['documents' => [docRow('mine.pdf', 'Mine')]]));
+    $this->actingAs($other, 'applicant')->put(route('intern.profile.update'), profileFields($other, ['documents' => [docRow('theirs.pdf', 'Theirs')]]));
+    $mineDoc = $mine->fresh()->documents->first();
+    $theirDoc = $other->fresh()->documents->first();
+
+    $this->actingAs($mine, 'applicant')->get(route('intern.documents.file', $mineDoc))->assertOk();
+    $this->actingAs($mine, 'applicant')->get(route('intern.documents.file', $theirDoc))->assertNotFound();
+    $this->actingAs($mine, 'applicant')->delete(route('intern.documents.destroy', $theirDoc))->assertNotFound();
+    expect(ApplicantDocument::count())->toBe(2);
+
+    // The old single-credential route is gone
+    $this->actingAs($mine, 'applicant')->get(route('intern.documents.show', 'credential'))->assertNotFound();
+
+    $path = $mineDoc->path;
+    $this->actingAs($mine, 'applicant')->delete(route('intern.documents.destroy', $mineDoc))->assertRedirect(route('intern.profile.edit'));
+    expect(ApplicantDocument::find($mineDoc->id))->toBeNull();
+    Storage::disk('local')->assertMissing($path);
+
+    // Once submitted, nothing can be removed
+    $other->forceFill(['status' => 'submitted'])->save();
+    $this->actingAs($other, 'applicant')->delete(route('intern.documents.destroy', $theirDoc))->assertForbidden();
+    expect(ApplicantDocument::find($theirDoc->id))->not->toBeNull();
+});
+
+it('shows the officer every document, and only an officer can open them', function () {
+    Storage::fake('local');
+    $intake = openIntake();
+    $a = applicant($intake);
+    $this->actingAs($a, 'applicant')->put(route('intern.profile.update'), profileFields($a, ['documents' => [docRow('degree.pdf', 'Degree certificate'), docRow('licence.pdf', 'Practising licence')]]));
+    $a->forceFill(['status' => 'submitted', 'submitted_at' => now()])->save();
+    $docs = $a->fresh()->documents;
+    $staff = officer();
+
+    $this->actingAs($staff)->get(route('officer.applicants.show', $a))->assertOk()
+        ->assertSee('Degree certificate')->assertSee('Practising licence')->assertSee('2 of at least 2');
+    $this->actingAs($staff)->get(route('officer.applicants.documents.file', [$a, $docs[0]]))->assertOk();
+
+    // A document that belongs to someone else cannot be fetched through this applicant
+    $other = applicant($intake);
+    $this->actingAs($other, 'applicant')->put(route('intern.profile.update'), profileFields($other, ['documents' => [docRow('x.pdf')]]));
+    $this->actingAs($staff)->get(route('officer.applicants.documents.file', [$a, $other->fresh()->documents->first()]))->assertNotFound();
+
+    auth()->logout();
+    $this->get(route('officer.applicants.documents.file', [$a, $docs[0]]))->assertRedirect(route('login'));
 });

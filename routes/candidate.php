@@ -20,6 +20,7 @@ Route::prefix('exam')->name('candidate.')->group(function () {
         Route::post('take/answer', [ExamTakeController::class, 'answer'])->name('exam.answer');
         Route::post('take/next', [ExamTakeController::class, 'next'])->name('exam.next');
         Route::post('take/event', [ExamTakeController::class, 'event'])->name('exam.event');
+        Route::get('take/state', [ExamTakeController::class, 'state'])->name('exam.state');
         Route::get('finished', [ExamTakeController::class, 'finished'])->name('exam.finished');
         Route::post('logout', [CandidateLoginController::class, 'destroy'])->name('logout');
     });

@@ -4,11 +4,14 @@ namespace App\Http\Controllers\Intern;
 
 use App\Http\Controllers\Controller;
 use App\Models\Applicant;
+use App\Models\ApplicantDocument;
 use App\Models\ExamCategory;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
@@ -22,7 +25,11 @@ class ProfileController extends Controller
             return redirect()->route('intern.dashboard');
         }
 
-        return view('intern.profile', ['applicant' => $applicant, 'disciplines' => $this->disciplines()]);
+        return view('intern.profile', [
+            'applicant' => $applicant->load('documents'),
+            'disciplines' => $this->disciplines(),
+            'minDocuments' => Applicant::minDocuments(),
+        ]);
     }
 
     public function update(Request $request): RedirectResponse
@@ -43,7 +50,7 @@ class ProfileController extends Controller
 
         if (! $applicant->profileIsComplete()) {
             return redirect()->route('intern.profile.edit')
-                ->with('error', 'Choose your discipline and upload your passport photo and credential before submitting.');
+                ->with('error', 'Choose your discipline and upload your passport photo and at least '.Applicant::minDocuments().' '.Str::plural('document', Applicant::minDocuments()).' (credentials or supporting documents) before submitting.');
         }
 
         $applicant->forceFill(['status' => 'submitted', 'submitted_at' => now()])->save();
@@ -75,23 +82,49 @@ class ProfileController extends Controller
             'professional_reg_no' => ['nullable', 'string', 'max:50', Rule::unique('applicants', 'professional_reg_no')->ignore($applicant->id)],
             'exam_category_id' => ['required', Rule::in($this->disciplines()->pluck('id')->all())],
             'passport' => ['nullable', 'image', 'mimes:jpg,jpeg,png', 'max:2048'],
-            'credential' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:5120'],
+            'documents' => ['nullable', 'array', 'max:'.Applicant::MAX_DOCUMENTS],
+            'documents.*.file' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:5120'],
+            'documents.*.label' => ['nullable', 'string', 'max:100'],
         ], [
             'phone.unique' => 'Another application already uses this phone number.',
             'phone.regex' => 'Enter a valid phone number, for example 08012345678.',
             'professional_reg_no.unique' => 'Another application already uses this registration number.',
             'exam_category_id.required' => 'Choose your discipline.',
             'passport.max' => 'The passport photo must be 2 MB or smaller.',
-            'credential.max' => 'The credential must be 5 MB or smaller.',
+            'documents.max' => 'You can upload at most '.Applicant::MAX_DOCUMENTS.' documents.',
+            'documents.*.file.max' => 'Each document must be 5 MB or smaller.',
+            'documents.*.file.mimes' => 'Documents must be PDF, JPG or PNG files.',
+            'documents.*.file.uploaded' => 'A document could not be uploaded. Check that it is 5 MB or smaller and try again.',
+            'documents.*.label.max' => 'A document name can be at most 100 characters.',
         ]);
 
-        $fields = collect($data)->except(['passport', 'credential'])->all();
+        // The files chosen in this request (an empty row has none), and whether they fit under the limit
+        $uploads = collect($request->file('documents', []))
+            ->map(fn ($row) => $row['file'] ?? null)
+            ->filter(fn ($file) => $file instanceof UploadedFile)
+            ->map(fn ($file, $i) => ['file' => $file, 'label' => trim((string) $request->input("documents.{$i}.label")) ?: null]);
+
+        if ($applicant->documents()->count() + $uploads->count() > Applicant::MAX_DOCUMENTS) {
+            throw ValidationException::withMessages(['documents' => 'You can upload at most '.Applicant::MAX_DOCUMENTS.' documents. Remove one before adding another.']);
+        }
+
+        $fields = collect($data)->except(['passport', 'documents'])->all();
 
         if ($request->hasFile('passport')) {
             $fields['passport_path'] = $this->store($applicant, $request->file('passport'), 'passport', $applicant->passport_path);
         }
-        if ($request->hasFile('credential')) {
-            $fields['credential_path'] = $this->store($applicant, $request->file('credential'), 'credential', $applicant->credential_path);
+
+        foreach ($uploads as $upload) {
+            ApplicantDocument::create([
+                'applicant_id' => $applicant->id,
+                'label' => $upload['label'],
+                'original_name' => Str::limit($upload['file']->getClientOriginalName(), 240, ''),
+                'path' => $upload['file']->storeAs(
+                    'applicants/'.$applicant->id,
+                    'doc-'.Str::random(16).'.'.strtolower($upload['file']->getClientOriginalExtension()),
+                    'local',
+                ),
+            ]);
         }
 
         $applicant->update($fields);

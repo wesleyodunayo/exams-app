@@ -6,7 +6,7 @@
         'staff.dashboard' => 'grid', 'officer.exams.index' => 'exams', 'officer.categories.index' => 'layers',
         'officer.applicants.index' => 'user-plus', 'officer.intakes.index' => 'calendar', 'bank.questions.index' => 'help',
         'bank.topics.index' => 'hash', 'invigilator.sittings.index' => 'user-check', 'results.index' => 'chart',
-        'admin.staff.index' => 'users', 'audit.index' => 'history', 'admin.settings.edit' => 'sliders',
+        'admin.staff.index' => 'users', 'audit.index' => 'history', 'admin.settings.edit' => 'sliders', 'appeals.index' => 'chat',
     ];
 @endphp
 
@@ -31,6 +31,9 @@
                     @if ($active)<span class="absolute inset-y-2 left-0 w-1 rounded-full bg-marker-400"></span>@endif
                     <x-icon :name="$icons[$route] ?? 'grid'" class="h-5 w-5 shrink-0 {{ $active ? 'text-marker-400' : 'text-blue-300' }}" />
                     {{ $label }}
+                    @if ($route === 'appeals.index' && ($waiting = \App\Models\Appeal::waitingCount()) > 0)
+                        <span class="ml-auto rounded-full bg-marker-400 px-2 py-0.5 text-xs font-bold text-blue-900" title="{{ $waiting }} waiting"><span class="sr-only">{{ $waiting }} waiting</span><span aria-hidden="true">{{ $waiting }}</span></span>
+                    @endif
                 </a>
             @endforeach
         </nav>

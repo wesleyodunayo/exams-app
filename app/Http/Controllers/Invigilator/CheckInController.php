@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Invigilator;
 
+use App\Http\Controllers\Concerns\GuardsInvigilation;
 use App\Http\Controllers\Controller;
 use App\Models\Applicant;
 use App\Models\ExamRegistration;
@@ -16,6 +17,7 @@ use Illuminate\View\View;
 
 class CheckInController extends Controller
 {
+    use GuardsInvigilation;
 
     // ---- Screens ----
 
@@ -265,29 +267,6 @@ class CheckInController extends Controller
         abort_if(! $sitting, 404);
 
         return $sitting;
-    }
-
-    /** A staff member who is also a candidate in this exam cannot invigilate it. */
-    private function guard(Request $request, ExamSession $sitting): void
-    {
-        abort_if(
-            in_array($sitting->exam_id, $this->candidateExamIds($request->user()), true),
-            403,
-            'You are a candidate in this exam, so you cannot invigilate it.'
-        );
-    }
-
-    /** @return int[] ids of exams where this user's file number is on the candidate list */
-    private function candidateExamIds(User $user): array
-    {
-        if (! $user->file_number) {
-            return [];
-        }
-
-        $ids = StaffCandidate::where('file_number', strtoupper(trim($user->file_number)))->pluck('id');
-
-        return ExamRegistration::where('candidate_type', 'staff')->whereIn('candidate_id', $ids)
-            ->where('status', '!=', 'removed')->pluck('exam_id')->all();
     }
 
     private function candidateMap($registrations): array

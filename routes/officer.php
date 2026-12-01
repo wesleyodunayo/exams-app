@@ -44,6 +44,7 @@ Route::prefix('officer')
         Route::post('exams/{exam}/candidates/import', [ExamCandidateController::class, 'import'])->name('exams.candidates.import');
         Route::post('exams/{exam}/candidates/auto-assign', [ExamCandidateController::class, 'autoAssign'])->name('exams.candidates.auto-assign');
         Route::post('exams/{exam}/candidates', [ExamCandidateController::class, 'add'])->name('exams.candidates.add');
+        Route::post('exams/{exam}/candidates/{registration}/email', [ExamCandidateController::class, 'setEmail'])->name('exams.candidates.email');
         Route::delete('exams/{exam}/candidates/{registration}', [ExamCandidateController::class, 'remove'])->name('exams.candidates.remove');
         Route::post('exams/{exam}/candidates/{registration}/assign', [ExamCandidateController::class, 'assign'])->name('exams.candidates.assign');
         Route::post('exams/{exam}/candidates/{registration}/unassign', [ExamCandidateController::class, 'unassign'])->name('exams.candidates.unassign');
@@ -76,6 +77,7 @@ Route::prefix('officer')
         Route::get('applicants', [ApplicantReviewController::class, 'index'])->name('applicants.index');
         Route::get('applicants/{applicant}', [ApplicantReviewController::class, 'show'])->name('applicants.show');
         Route::get('applicants/{applicant}/documents/{kind}', [ApplicantReviewController::class, 'document'])->name('applicants.documents');
+        Route::get('applicants/{applicant}/documents/file/{document}', [ApplicantReviewController::class, 'documentFile'])->name('applicants.documents.file');
         Route::post('applicants/{applicant}/approve', [ApplicantReviewController::class, 'approve'])->name('applicants.approve');
         Route::post('applicants/{applicant}/reject', [ApplicantReviewController::class, 'reject'])->name('applicants.reject');
         Route::post('applicants/{applicant}/return', [ApplicantReviewController::class, 'returnForCorrection'])->name('applicants.return');

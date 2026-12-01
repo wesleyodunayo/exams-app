@@ -64,12 +64,44 @@
         <input id="passport" name="passport" type="file" accept="image/png,image/jpeg" class="{{ $input }}">
         <p class="{{ $hint }}">JPG or PNG, up to 2 MB. A clear photo of your face.</p>
 
-        <label for="credential" class="{{ $label }}">Credential</label>
-        @if ($applicant->credential_path)
-            <p class="{{ $hint }}">Uploaded. <a href="{{ route('intern.documents.show', 'credential') }}" target="_blank" class="font-semibold text-blue-700 hover:underline dark:text-blue-400">View</a>. Choose a file only to replace it.</p>
-        @endif
-        <input id="credential" name="credential" type="file" accept="application/pdf,image/png,image/jpeg" class="{{ $input }}">
-        <p class="{{ $hint }}">Your degree, certificate or statement of result. PDF, JPG or PNG, up to 5 MB.</p>
+        {{-- Credentials and supporting documents: as many as needed, up to the limit --}}
+        @php
+            $max = \App\Models\Applicant::MAX_DOCUMENTS;
+            $have = $applicant->documents->count();
+            $slots = max(0, $max - $have);
+            $startRows = min($slots, max(0, $minDocuments - $have));
+        @endphp
+        <fieldset class="mt-6">
+            <legend class="{{ $label }} !mt-0">Credentials and supporting documents</legend>
+            <p class="{{ $hint }}">Upload at least <b>{{ $minDocuments }}</b> {{ \Illuminate\Support\Str::plural('document', $minDocuments) }}, for example your degree or certificate, statement of result, professional licence, or NYSC certificate. You can add up to {{ $max }}. PDF, JPG or PNG, up to 5 MB each.</p>
+
+            @if ($have)
+                <ul class="mt-3 space-y-2" aria-label="Documents you have uploaded">
+                    @foreach ($applicant->documents as $doc)
+                        <li class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm dark:border-slate-700">
+                            <span class="min-w-0 truncate"><span class="font-semibold">{{ $doc->displayName() }}</span>@if ($doc->label && $doc->label !== $doc->original_name) <span class="text-slate-500 dark:text-slate-400">· {{ $doc->original_name }}</span>@endif</span>
+                            <span class="flex shrink-0 gap-3">
+                                <a href="{{ route('intern.documents.file', $doc) }}" target="_blank" class="font-semibold text-blue-700 hover:underline dark:text-blue-400">View</a>
+                                <button type="submit" form="remove-doc-{{ $doc->id }}" class="font-semibold text-red-700 hover:underline dark:text-red-400" onclick="return confirm('Remove this document?')">Remove</button>
+                            </span>
+                        </li>
+                    @endforeach
+                </ul>
+            @endif
+
+            @if ($have < $minDocuments)
+                <p class="mt-3 text-sm font-semibold text-amber-800 dark:text-amber-300" id="doc-need">You still need to upload {{ $minDocuments - $have }} more {{ \Illuminate\Support\Str::plural('document', $minDocuments - $have) }}.</p>
+            @endif
+
+            <div id="doc-rows" class="mt-3 space-y-3" data-limit="{{ $slots }}" data-start="{{ $startRows }}"></div>
+            @error('documents')<p class="mt-1 text-sm text-red-700 dark:text-red-300">{{ $message }}</p>@enderror
+            @if ($slots > 0)
+                <button type="button" id="add-doc" class="btn btn-outline btn-sm mt-3"><span aria-hidden="true">+</span> Add another document</button>
+                <span id="add-doc-note" class="ml-2 text-xs text-slate-500 dark:text-slate-400" aria-live="polite"></span>
+            @else
+                <p class="{{ $hint }}">You have reached the limit of {{ $max }} documents. Remove one to add another.</p>
+            @endif
+        </fieldset>
 
         <div class="mt-6 flex flex-wrap gap-3">
             <button type="submit" class="rounded-lg border border-blue-700 px-5 py-2.5 font-semibold text-blue-700 hover:bg-blue-50 dark:border-blue-400 dark:text-blue-400 dark:hover:bg-slate-700">Save</button>
@@ -79,5 +111,53 @@
             <a href="{{ route('intern.dashboard') }}" class="px-3 py-2.5 font-semibold text-slate-600 hover:underline dark:text-slate-300">Back</a>
         </div>
     </form>
+
+    @foreach ($applicant->documents as $doc)
+        <form id="remove-doc-{{ $doc->id }}" method="POST" action="{{ route('intern.documents.destroy', $doc) }}" class="hidden">@csrf @method('DELETE')</form>
+    @endforeach
 </div>
+
+<template id="doc-row">
+    <div class="doc-row rounded-lg border border-slate-200 p-3 dark:border-slate-700">
+        <div class="grid gap-3 sm:grid-cols-2">
+            <div>
+                <label class="mb-1 block text-sm font-semibold">Document name <span class="font-normal text-slate-500">(optional)</span></label>
+                <input type="text" name="documents[__i__][label]" maxlength="100" placeholder="For example: Degree certificate" class="field !mt-0">
+            </div>
+            <div>
+                <label class="mb-1 block text-sm font-semibold">File</label>
+                <input type="file" name="documents[__i__][file]" accept="application/pdf,image/png,image/jpeg" class="field !mt-0">
+            </div>
+        </div>
+        <button type="button" class="remove-row mt-2 text-sm font-semibold text-red-700 hover:underline dark:text-red-400">Remove this row</button>
+    </div>
+</template>
+
+<script>
+    (() => {
+        const rows = document.getElementById('doc-rows'), add = document.getElementById('add-doc'), note = document.getElementById('add-doc-note'), tpl = document.getElementById('doc-row');
+        const limit = parseInt(rows.dataset.limit, 10);
+        let next = 0;
+
+        function refresh() {
+            const left = limit - rows.children.length;
+            if (add) { add.disabled = left <= 0; }
+            if (note) { note.textContent = left <= 0 ? 'That is the most you can add. Remove a row or an uploaded document to add another.' : ''; }
+        }
+
+        function addRow() {
+            if (rows.children.length >= limit) return;
+            const node = tpl.content.firstElementChild.cloneNode(true);
+            node.innerHTML = node.innerHTML.replaceAll('__i__', next++);
+            node.querySelector('.remove-row').addEventListener('click', () => { node.remove(); refresh(); });
+            rows.appendChild(node);
+            refresh();
+            return node;
+        }
+
+        for (let i = 0; i < parseInt(rows.dataset.start, 10); i++) addRow();
+        if (add) add.addEventListener('click', () => addRow()?.querySelector('input[type=file]').focus());
+        refresh();
+    })();
+</script>
 @endsection

@@ -52,7 +52,7 @@
         @case('draft')
         @case('returned')
             @if ($applicant->canEditProfile())
-                <p class="mt-4 text-sm">Complete your details, choose your discipline and upload your passport photo and credential. Then submit for review.</p>
+                <p class="mt-4 text-sm">Complete your details, choose your discipline and upload your passport photo and your credentials and supporting documents (at least {{ \App\Models\Applicant::minDocuments() }}). Then submit for review.</p>
                 <a href="{{ route('intern.profile.edit') }}" class="mt-3 inline-block btn btn-primary">{{ $applicant->status === 'returned' ? 'Make corrections' : 'Continue my application' }}</a>
                 <p class="mt-2 text-xs text-slate-500 dark:text-slate-400">You can make changes until {{ $applicant->intake->closes_at->format('D j M Y, g:i A') }}.</p>
             @else
@@ -79,7 +79,7 @@
             @endif
 
             @if ($result)
-                <div class="mt-5">@include('candidate.partials.result-card', ['result' => $result])</div>
+                <div class="mt-5">@include('candidate.partials.result-card', ['result' => $result, 'remarkUrl' => route('intern.remark', $result)])</div>
             @elseif ($registration?->status === 'completed')
                 <p class="mt-4 rounded-lg bg-slate-100 p-4 text-sm dark:bg-slate-900">You have completed the exam. Your result will appear here once the exam office releases it.</p>
             @endif

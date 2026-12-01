@@ -41,6 +41,38 @@
     <div class="alert-error !mt-0 mb-5" role="alert">{{ $errors->first() }}</div>
 @endif
 
+{{-- Something went wrong for the whole lab: pause everyone's clock, or give back what was lost --}}
+@if ($sitting->isPaused())
+    <section class="mb-5 rounded-xl border-2 border-amber-400 bg-amber-50 p-5 dark:border-amber-600 dark:bg-amber-950" role="status">
+        <h2 class="font-display text-xl font-bold text-amber-900 dark:text-amber-100">This sitting is paused</h2>
+        <p class="mt-1 text-sm text-amber-900 dark:text-amber-100">Since {{ $sitting->paused_at->format('g:i A') }}. Every clock is stopped and candidates see a waiting screen. Nobody is losing time. When you resume, everyone gets back exactly the time they had.</p>
+        <form method="POST" action="{{ route('invigilator.sittings.resume', $sitting) }}" class="mt-3">@csrf<button class="btn btn-primary" onclick="return confirm('Resume the sitting now?')">Resume the sitting</button></form>
+    </section>
+@elseif ($sitting->status !== 'closed')
+    <details class="panel mb-5" @if ($errors->has('reason') || $errors->has('seconds')) open @endif>
+        <summary class="cursor-pointer font-semibold">Something went wrong? Pause the sitting or give time back</summary>
+        <div class="mt-4 grid gap-5 lg:grid-cols-2">
+            <form method="POST" action="{{ route('invigilator.sittings.pause', $sitting) }}" class="space-y-3 rounded-lg border border-slate-200 p-4 dark:border-slate-700">
+                @csrf
+                <h3 class="font-display text-lg font-bold">Pause the sitting</h3>
+                <p class="text-sm {{ $muted }}">Use it while a problem is going on and the server can still be reached. Everyone's clock stops and nobody loses time.</p>
+                <input name="reason" required minlength="5" maxlength="500" placeholder="Why? For example: network switch down" class="field" aria-label="Why the sitting is being paused">
+                <button class="btn btn-neutral" onclick="return confirm('Pause the sitting for everyone?')">Pause the sitting</button>
+            </form>
+            <form method="POST" action="{{ route('invigilator.sittings.give-back', $sitting) }}" class="space-y-3 rounded-lg border border-slate-200 p-4 dark:border-slate-700">
+                @csrf
+                <h3 class="font-display text-lg font-bold">Give everyone time back</h3>
+                <p class="text-sm {{ $muted }}">After an outage you did not pause. Only candidates whose connection looks to have been lost are changed. Candidates who simply ran out of time are left alone.</p>
+                <div class="flex gap-2">
+                    <input name="seconds" type="number" min="5" max="3600" required value="60" class="field w-28" aria-label="Seconds to give back"> <span class="self-center text-sm {{ $muted }}">seconds, at most one full timer each</span>
+                </div>
+                <input name="reason" required minlength="5" maxlength="500" placeholder="What happened?" class="field" aria-label="What happened">
+                <button class="btn btn-neutral" onclick="return confirm('Give time back to everyone who was affected?')">Give time back</button>
+            </form>
+        </div>
+    </details>
+@endif
+
 {{-- Where everyone is, at a glance --}}
 <section class="{{ $card }} mb-5" aria-label="Arrival summary">
     <div class="flex h-2.5 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-700" role="img" aria-label="Candidates by stage">
@@ -124,6 +156,10 @@
 
                         @if (in_array($r->status, ['checked_in', 'admitted'], true))
                             <form method="POST" action="{{ route('invigilator.reissue-pin', $r) }}" onsubmit="return confirm('Issue a new PIN? The old one will stop working.')">@csrf<button class="{{ $mini }}">New PIN</button></form>
+                        @endif
+
+                        @if ($r->status === 'in_progress' || ($r->status === 'completed' && ! $sitting->exam->results_released_at))
+                            <a href="{{ route('invigilator.time.create', $r) }}" class="{{ $mini }}">Give time back</a>
                         @endif
 
                         @if ($r->locked_at)

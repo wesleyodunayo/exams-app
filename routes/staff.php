@@ -27,3 +27,4 @@ require __DIR__.'/invigilator.php';
 require __DIR__.'/results.php';
 require __DIR__.'/admin.php';
 require __DIR__.'/audit.php';
+require __DIR__.'/appeals.php';

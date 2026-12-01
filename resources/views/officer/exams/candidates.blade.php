@@ -39,6 +39,13 @@
     <div class="mb-5 rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-800 dark:bg-red-950 dark:text-red-300" role="alert">{{ $errors->first() }}</div>
 @endif
 
+@if ($isStaffExam && $noEmail > 0)
+    <div class="mb-5 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-200" role="status">
+        <b>{{ $noEmail }} {{ \Illuminate\Support\Str::plural('candidate', $noEmail) }} on this exam {{ $noEmail === 1 ? 'has' : 'have' }} no email address.</b>
+        They will not get result or decision emails and cannot use the emailed code if they lose their PIN. Use <b>Add email</b> under their name below.
+    </div>
+@endif
+
 @php
     $onDay = ($counts['checked_in'] ?? 0) + ($counts['admitted'] ?? 0) + ($counts['in_progress'] ?? 0);
     $finished = $counts['completed'] ?? 0;
@@ -62,7 +69,7 @@
         @if (! $isStaffExam)
             <p class="text-sm {{ $muted }}">This is an intern exam. Interns register themselves, so there is no list to import here.</p>
         @elseif (! $closed)
-            <p class="mb-3 text-sm {{ $muted }}">Admin staff decide who is eligible. Import their list from a CSV file; another exam officer then approves it.</p>
+            <p class="mb-3 text-sm {{ $muted }}">Admin staff decide who is eligible. Import their list from a CSV file; another exam officer then approves it. Every candidate needs their own email address.</p>
             <form method="POST" action="{{ route('officer.exams.candidates.import', $exam) }}" enctype="multipart/form-data">
                 @csrf
                 <input type="file" name="file" accept=".csv,text/csv" required
@@ -145,7 +152,7 @@
             <p class="text-sm {{ $muted }}">This exam is closed.</p>
         @else
             <p class="mb-3 text-sm {{ $muted }}">For someone missed from the list. A reason is required and is logged.</p>
-            <details {{ $errors->has('file_number') || $errors->has('reason') ? 'open' : '' }}>
+            <details {{ $errors->has('file_number') || $errors->has('reason') || $errors->has('email') ? 'open' : '' }}>
                 <summary class="cursor-pointer text-sm font-semibold text-blue-700 dark:text-blue-400">Add one candidate</summary>
                 <form method="POST" action="{{ route('officer.exams.candidates.add', $exam) }}" class="mt-3 space-y-2">
                     @csrf
@@ -157,7 +164,7 @@
                     <input name="department" value="{{ old('department') }}" placeholder="Department (optional)" class="{{ $input }} w-full">
                     <div class="grid grid-cols-2 gap-2">
                         <input name="phone" value="{{ old('phone') }}" placeholder="Phone (optional)" class="{{ $input }}">
-                        <input name="email" type="email" value="{{ old('email') }}" placeholder="Email (optional)" class="{{ $input }}">
+                        <input name="email" type="email" value="{{ old('email') }}" required placeholder="Email" class="{{ $input }}">
                     </div>
                     <input name="reason" value="{{ old('reason') }}" required maxlength="500" placeholder="Reason for adding" class="{{ $input }} w-full">
                     <button class="btn btn-primary btn-sm w-full">Add candidate</button>
@@ -204,6 +211,20 @@
                         <td class="py-2.5 pr-2">
                             <div class="font-display text-base font-bold leading-tight">{{ $c?->full_name ?? '–' }}</div>
                             <div class="text-xs tabular-nums {{ $muted }}">{{ $c?->file_number ?? $c?->application_number }} · <a href="{{ route('registrations.history', $r) }}" class="font-semibold text-blue-700 hover:underline dark:text-blue-300">History</a></div>
+                            @if ($r->candidate_type === 'staff' && $c && blank($c->email))
+                                <span class="chip chip-warn mt-1">No email</span>
+                                @if (! $closed)
+                                    <details class="mt-1">
+                                        <summary class="cursor-pointer text-xs font-semibold text-blue-700 dark:text-blue-400">Add email</summary>
+                                        <form method="POST" action="{{ route('officer.exams.candidates.email', [$exam, $r]) }}" class="mt-1 space-y-1">
+                                            @csrf
+                                            <input name="email" type="email" required maxlength="255" placeholder="Email" class="{{ $input }} w-full py-1 text-xs" aria-label="Email address">
+                                            <input name="reason" required maxlength="500" placeholder="Reason" class="{{ $input }} w-full py-1 text-xs" aria-label="Reason for setting the email">
+                                            <button class="{{ $mini }}">Save</button>
+                                        </form>
+                                    </details>
+                                @endif
+                            @endif
                         </td>
                         <td class="px-2 py-2.5">{{ trim(($c->cadre ?? '').' '.($c->level ?? '')) ?: '–' }}<div class="text-xs {{ $muted }}">{{ $c->department ?? '' }}</div></td>
                         <td class="px-2 py-2.5"><span class="chip chip-{{ $tone[$r->status] ?? 'neutral' }}">{{ $labels[$r->status] ?? ucfirst(str_replace('_', ' ', $r->status)) }}</span>

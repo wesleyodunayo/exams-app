@@ -37,6 +37,10 @@ class ExamTakeController extends Controller
 
         $attempt->update(['last_seen_at' => now()]);
 
+        if ($this->attempts->isPaused($attempt)) {
+            return view('candidate.exam.paused');
+        }
+
         $aq = $this->attempts->current($attempt);
 
         if (! $aq) {
@@ -86,7 +90,7 @@ class ExamTakeController extends Controller
     {
         $attempt = $this->attempts->activeAttempt($request->attributes->get('registration'));
 
-        if ($attempt && ! ($moved = $this->signedInElsewhere($request, $attempt))) {
+        if ($attempt && ! ($moved = $this->signedInElsewhere($request, $attempt)) && ! $this->attempts->isPaused($attempt)) {
             $aq = $this->attempts->current($attempt);
             if ($aq && ! $aq->served_at) {
                 $this->attempts->serve($aq);
@@ -111,6 +115,11 @@ class ExamTakeController extends Controller
             'selected.*' => ['integer'],
         ]);
 
+        // Paused: nothing is saved or closed, and the page shows the waiting screen
+        if ($this->attempts->isPaused($attempt)) {
+            return response()->json(['reload' => true, 'paused' => true], 409);
+        }
+
         $aq = $attempt->questions()->where('status', 'pending')->first();
 
         // Wrong question, or the time ran out: the page needs to reload so the server can move on
@@ -133,6 +142,11 @@ class ExamTakeController extends Controller
         }
         if ($moved = $this->signedInElsewhere($request, $attempt)) {
             return $moved;
+        }
+
+        // Paused: the question stays open and the waiting screen is shown
+        if ($this->attempts->isPaused($attempt)) {
+            return redirect()->route('candidate.exam.take');
         }
 
         $aq = $attempt->questions()->where('status', 'pending')->first();
@@ -165,6 +179,14 @@ class ExamTakeController extends Controller
         }
 
         return response()->json(['ok' => true]);
+    }
+
+    /** The exam page asks every few seconds whether the invigilator has paused (or resumed) the sitting. */
+    public function state(Request $request): JsonResponse
+    {
+        $registration = $request->attributes->get('registration');
+
+        return response()->json(['paused' => (bool) $registration->examSession?->paused_at]);
     }
 
     public function finished(Request $request): View|RedirectResponse

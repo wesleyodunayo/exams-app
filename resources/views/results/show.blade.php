@@ -21,6 +21,8 @@
         <a href="{{ route('results.exams.export', $exam) }}" class="btn btn-neutral btn-sm">Export CSV (Excel)</a>
         <a href="{{ route('results.exams.print', $exam) }}" target="_blank" class="btn btn-neutral btn-sm">Print ranked list</a>
         @if ($canManage)<a href="{{ route('results.exams.analysis', $exam) }}" class="btn btn-neutral btn-sm">Question analysis</a>@endif
+        <a href="{{ route('appeals.index', ['exam' => $exam->id, 'tab' => 'all']) }}" class="btn btn-neutral btn-sm">Remarks</a>
+        @if ($canManage)<a href="{{ route('results.exams.keycorrection', $exam) }}" class="btn btn-neutral btn-sm">Correct an answer key</a>@endif
     </x-slot:actions>
 </x-page-head>
 

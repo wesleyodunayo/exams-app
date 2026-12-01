@@ -9,8 +9,11 @@
     <h1 class="page-title">My results</h1>
     <p class="mb-6 mt-1.5 text-slate-600 dark:text-slate-300">{{ $candidate?->full_name }} · {{ isset($candidate->file_number) ? 'file number '.$candidate->file_number : 'application '.$candidate?->application_number }}</p>
 
+    @if (session('status'))<div class="mb-5 rounded-lg border border-green-300 bg-green-50 px-4 py-3 text-sm text-green-900 dark:border-green-700 dark:bg-green-950 dark:text-green-200" role="status">{{ session('status') }}</div>@endif
+    @if (session('error'))<div class="mb-5 rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800 dark:border-red-800 dark:bg-red-950 dark:text-red-200" role="alert">{{ session('error') }}</div>@endif
+
     @forelse ($results as $result)
-        <div class="mb-5">@include('candidate.partials.result-card', ['result' => $result])</div>
+        <div class="mb-5">@include('candidate.partials.result-card', ['result' => $result, 'remarkUrl' => route('myresults.remark', $result)])</div>
     @empty
         <div class="panel text-slate-600 dark:text-slate-300">No results are available to you yet. The exam office releases them after marking, and the ones you can see will appear here.</div>
     @endforelse

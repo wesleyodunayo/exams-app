@@ -6,7 +6,6 @@
     $card = 'panel';
     $input = 'field';
     $link = 'font-semibold text-blue-700 hover:underline dark:text-blue-400';
-    $isPdf = $applicant->credential_path && str_ends_with(strtolower($applicant->credential_path), '.pdf');
 @endphp
 
 @section('content')
@@ -48,16 +47,21 @@
                 @endif
             </div>
             <div>
-                <h3 class="mb-2 text-sm font-semibold">Credential</h3>
-                @if (! $applicant->credential_path)
+                <h3 class="mb-2 text-sm font-semibold">Credentials and supporting documents <span class="font-normal text-slate-500">({{ $applicant->documents->count() }} of at least {{ \App\Models\Applicant::minDocuments() }})</span></h3>
+                @forelse ($applicant->documents as $doc)
+                    <div class="mb-3">
+                        <p class="mb-1 text-sm font-semibold">{{ $doc->displayName() }}@if ($doc->label && $doc->label !== $doc->original_name) <span class="font-normal text-slate-500">· {{ $doc->original_name }}</span>@endif</p>
+                        @if ($doc->isPdf())
+                            <a href="{{ route('officer.applicants.documents.file', [$applicant, $doc]) }}" target="_blank" class="{{ $link }}">Open the PDF</a>
+                        @else
+                            <a href="{{ route('officer.applicants.documents.file', [$applicant, $doc]) }}" target="_blank">
+                                <img src="{{ route('officer.applicants.documents.file', [$applicant, $doc]) }}" alt="{{ $doc->displayName() }} of {{ $applicant->full_name }}" class="max-h-48 rounded-lg border border-slate-200 dark:border-slate-600">
+                            </a>
+                        @endif
+                    </div>
+                @empty
                     <p class="text-sm text-slate-500">Not uploaded.</p>
-                @elseif ($isPdf)
-                    <a href="{{ route('officer.applicants.documents', [$applicant, 'credential']) }}" target="_blank" class="{{ $link }}">Open the PDF</a>
-                @else
-                    <a href="{{ route('officer.applicants.documents', [$applicant, 'credential']) }}" target="_blank">
-                        <img src="{{ route('officer.applicants.documents', [$applicant, 'credential']) }}" alt="Credential of {{ $applicant->full_name }}" class="max-h-64 rounded-lg border border-slate-200 dark:border-slate-600">
-                    </a>
-                @endif
+                @endforelse
             </div>
         </div>
     </section>

@@ -23,10 +23,12 @@ final class AuditCatalog
     public const SENSITIVE = [
         'results_released', 'results_withdrawn', 'results.exams.recalculate', 'results.exams.export',
         'account_unlocked', 'pin_reissued', 'admission_revoked', 'check_in_undone',
-        'candidate_removed', 'list_discarded', 'extra_time_set',
+        'candidate_removed', 'list_discarded', 'extra_time_set', 'email_updated',
+        'time_granted', 'sitting_paused', 'sitting_resumed', 'time_given_all',
         'staff.deactivated', 'staff.password_reset', 'auth.failed', 'candidate.locked', 'candidate.results_code_failed', 'candidate.results_pin_locked', 'audit.export', 'admin.settings.update',
         'bank.questions.destroy', 'officer.exams.reopen', 'officer.exams.sittings.destroy',
         'officer.applicants.reject', 'bank.questions.retire',
+        'appeal.rescored', 'appeal.key_corrected',
     ];
 
     /** Staff actions captured from the request: route name => [category, what happened]. */
@@ -97,6 +99,11 @@ final class AuditCatalog
         'unassigned' => ['candidates', 'Took away a seat assignment'],
         'auto_assigned' => ['candidates', 'Assigned seats automatically'],
         'extra_time_set' => ['candidates', 'Set extra time'],
+        'email_updated' => ['candidates', 'Set a candidate\'s email address'],
+        'time_granted' => ['candidates', 'Gave a candidate time back'],
+        'sitting_paused' => ['sittings', 'Paused a sitting'],
+        'sitting_resumed' => ['sittings', 'Resumed a sitting'],
+        'time_given_all' => ['sittings', 'Gave everyone in a sitting time back'],
         'checked_in' => ['candidates', 'Checked a candidate in'],
         'check_in_undone' => ['candidates', 'Undid a check-in'],
         'admitted' => ['candidates', 'Admitted a candidate'],

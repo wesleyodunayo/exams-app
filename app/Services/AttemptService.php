@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\AnswerKeyCorrection;
 use App\Models\Attempt;
 use App\Models\AttemptEvent;
 use App\Models\AttemptQuestion;
@@ -101,13 +102,21 @@ class AttemptService
         return $token && $attempt->session_token_hash && hash_equals($attempt->session_token_hash, hash('sha256', $token));
     }
 
+    /** Whether the invigilator has paused this candidate's sitting. While it is paused no clock runs. */
+    public function isPaused(Attempt $attempt): bool
+    {
+        $attempt->loadMissing('registration.examSession');
+
+        return (bool) $attempt->registration->examSession?->paused_at;
+    }
+
     /** The question the candidate is on. Closes any that ran out of time, and finishes the exam when none are left. */
     public function current(Attempt $attempt): ?AttemptQuestion
     {
-        $attempt->questions()
-            ->where('status', 'pending')->whereNotNull('deadline_at')->where('deadline_at', '<=', now())
-            ->get()
-            ->each(fn ($aq) => $this->close($aq, 'timeout'));
+        // While the sitting is paused nothing runs out: the deadlines are moved when it resumes
+        if (! $this->isPaused($attempt)) {
+            $this->closeExpired($attempt);
+        }
 
         $next = $attempt->questions()->where('status', 'pending')->first();
 
@@ -118,6 +127,14 @@ class AttemptService
         }
 
         return $next;
+    }
+
+    private function closeExpired(Attempt $attempt): void
+    {
+        $attempt->questions()
+            ->where('status', 'pending')->whereNotNull('deadline_at')->where('deadline_at', '<=', now())
+            ->get()
+            ->each(fn ($aq) => $this->close($aq, 'timeout'));
     }
 
     /** Start the clock on a question. */
@@ -210,14 +227,48 @@ class AttemptService
             return [null, 0.0];
         }
 
-        $correct = QuestionOption::where('question_id', $aq->paperQuestion->question_id)
-            ->where('is_correct', true)->pluck('id')->map(fn ($id) => (int) $id)->sort()->values()->all();
+        // The key in force for this exam: a correction made after an appeal, otherwise the bank
+        $correct = AnswerKeyCorrection::correctOptionIds((int) $exam->id, (int) $aq->paperQuestion->question_id);
 
         $isCorrect = $selected === $correct;
         $mark = (float) $aq->paperQuestion->marks;
         $marks = $isCorrect ? $mark : -((float) $exam->negative_mark_fraction * $mark);
 
         return [$isCorrect, round($marks, 2)];
+    }
+
+    /**
+     * Mark a finished attempt again from the answers already saved, and rebuild its result.
+     * It never changes what the candidate chose. It is used after an appeal or a corrected answer key.
+     * Ranks are not touched here; the caller persists them when results are released.
+     */
+    public function rescore(Attempt $attempt): ?Result
+    {
+        return DB::transaction(function () use ($attempt) {
+            $attempt->loadMissing('registration.exam');
+            $exam = $attempt->registration->exam;
+
+            $attempt->questions()->with('paperQuestion')->where('status', '!=', 'pending')->get()
+                ->each(function (AttemptQuestion $aq) use ($exam) {
+                    [$isCorrect, $marks] = $this->score($aq, $exam);
+                    $aq->update(['is_correct' => $isCorrect, 'marks_awarded' => $marks]);
+                });
+
+            $this->computeResult($attempt);
+
+            return Result::where('attempt_id', $attempt->id)->first();
+        });
+    }
+
+    /** The figures an appeal compares before and after. @return array{total: float, max: float, percentage: float, passed: bool}|null */
+    public static function snapshot(?Result $result): ?array
+    {
+        return $result ? [
+            'total' => (float) $result->total_marks,
+            'max' => (float) $result->max_marks,
+            'percentage' => (float) $result->percentage,
+            'passed' => (bool) $result->passed,
+        ] : null;
     }
 
     private function computeResult(Attempt $attempt): void

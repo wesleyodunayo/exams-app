@@ -45,4 +45,27 @@
             </tfoot>
         </table>
     @endif
+
+    {{-- A request to have this result checked: its status or decision, and the button to ask --}}
+    @php
+        $appeal = \App\Models\Appeal::latestFor($result->exam_registration_id);
+        $canAsk = isset($remarkUrl) && \App\Models\Appeal::blockedReason($result) === null;
+    @endphp
+    @if ($appeal)
+        <div class="mt-5 rounded-xl border border-slate-200 p-4 text-sm dark:border-slate-700" @if ($appeal->isDecided()) data-appeal="decided" @else data-appeal="waiting" @endif>
+            <p class="font-semibold">Request {{ $appeal->reference }}</p>
+            @if ($appeal->isDecided())
+                <p class="mt-1"><span class="chip {{ $appeal->outcome === 'result_corrected' ? 'chip-good' : 'chip-neutral' }}">{{ $appeal->outcomeLabel() }}</span> <span class="{{ $muted }}">{{ $appeal->decided_at->format('j M Y') }}</span></p>
+                <p class="mt-2 whitespace-pre-line">{{ $appeal->decision_note }}</p>
+            @else
+                <p class="mt-1 {{ $muted }}">Sent {{ $appeal->submitted_at->format('j M Y') }}. The exam office is checking it. The decision will appear here.</p>
+            @endif
+        </div>
+    @endif
+    @if ($canAsk)
+        <div class="mt-4 print:hidden">
+            <a href="{{ $remarkUrl }}" class="btn btn-outline btn-sm">Ask for a remark</a>
+            <p class="mt-1.5 text-xs {{ $muted }}">If you think something went wrong, you can ask the exam office to check this result.</p>
+        </div>
+    @endif
 </article>

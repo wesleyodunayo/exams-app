@@ -17,7 +17,7 @@ final class CandidateResults
     public static function forRegistrations(iterable $registrationIds): Collection
     {
         return Result::whereIn('exam_registration_id', collect($registrationIds)->all())
-            ->with(['exam.sections', 'sections', 'attempt'])
+            ->with(['exam.sections', 'sections', 'attempt', 'registration'])
             ->get()
             ->filter(fn (Result $r) => $r->exam && $r->exam->results_released_at && $r->exam->result_release !== 'hidden')
             ->sortByDesc(fn (Result $r) => $r->exam->results_released_at)

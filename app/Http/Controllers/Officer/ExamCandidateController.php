@@ -60,6 +60,7 @@ class ExamCandidateController extends Controller
                 ->latest('id')->get(),
             'log' => RegistrationLog::where('exam_id', $exam->id)->with('user')->latest('id')->limit(15)->get(),
             'isStaffExam' => $exam->category->kind === 'staff_cadre',
+            'noEmail' => $this->withoutEmail($exam),
         ]);
     }
 
@@ -70,7 +71,7 @@ class ExamCandidateController extends Controller
         $rows = [
             ['file_number', 'surname', 'first_name', 'other_names', 'cadre', 'level', 'department', 'phone', 'email'],
             ['FN/0001', 'Sample', 'Candidate', '', $category, '', 'Nursing Services', '08030000001', 'sample1@example.com'],
-            ['FN/0002', 'Example', 'Person', '', $category, '', 'Pharmacy', '', ''],
+            ['FN/0002', 'Example', 'Person', '', $category, '', 'Pharmacy', '', 'sample2@example.com'],
         ];
 
         return response()->streamDownload(function () use ($rows) {
@@ -179,7 +180,13 @@ class ExamCandidateController extends Controller
             return $this->back($exam, 'error', 'Adding by file number is for staff exams.');
         }
 
-        $request->merge(['file_number' => strtoupper(trim((string) $request->input('file_number')))]);
+        $request->merge([
+            'file_number' => strtoupper(trim((string) $request->input('file_number'))),
+            'email' => mb_strtolower(trim((string) $request->input('email'))) ?: null,
+        ]);
+
+        // Someone already known to the system may keep the address on record; anyone new needs one
+        $known = StaffCandidate::where('file_number', $request->input('file_number'))->first();
 
         $data = $request->validate([
             'file_number' => ['required', 'string', 'max:30', 'regex:/^[A-Z0-9][A-Z0-9\/\-\. ]*$/'],
@@ -188,9 +195,17 @@ class ExamCandidateController extends Controller
             'other_names' => ['nullable', 'string', 'max:255'],
             'department' => ['nullable', 'string', 'max:255'],
             'phone' => ['nullable', 'string', 'max:30'],
-            'email' => ['nullable', 'email', 'max:255'],
+            'email' => [Rule::requiredIf(blank($known?->email)), 'nullable', 'email', 'max:255'],
             'reason' => ['required', 'string', 'max:500'],
-        ], ['reason.required' => 'Say why this candidate is being added.', 'file_number.regex' => 'That file number has characters that are not allowed.']);
+        ], [
+            'reason.required' => 'Say why this candidate is being added.',
+            'file_number.regex' => 'That file number has characters that are not allowed.',
+            'email.required' => 'An email address is required. Result codes and decisions are sent to it.',
+        ]);
+
+        if (filled($data['email'] ?? null) && ($owner = $this->emailOwner($data['email'], $data['file_number']))) {
+            return back()->withInput()->withErrors(['email' => "That email address already belongs to {$owner}. Each person needs their own, because result codes are sent to it."]);
+        }
 
         $existing = StaffCandidate::where('file_number', $data['file_number'])->first();
         if ($existing && ExamRegistration::where('exam_id', $exam->id)->where('candidate_type', 'staff')
@@ -208,6 +223,36 @@ class ExamCandidateController extends Controller
         });
 
         return $this->back($exam, 'status', "{$data['file_number']} added.");
+    }
+
+    /** Put an email address on a candidate who has none, or change it. A reason is required, because result codes go there. */
+    public function setEmail(Request $request, Exam $exam, ExamRegistration $registration): RedirectResponse
+    {
+        abort_unless($registration->exam_id === $exam->id && $registration->candidate_type === 'staff', 404);
+
+        if ($blocked = $this->requireOpen($exam)) {
+            return $blocked;
+        }
+
+        $request->merge(['email' => mb_strtolower(trim((string) $request->input('email')))]);
+
+        $data = $request->validate([
+            'email' => ['required', 'email', 'max:255'],
+            'reason' => ['required', 'string', 'max:500'],
+        ], ['email.required' => 'Enter the email address.', 'reason.required' => 'Say why the email address is being set.']);
+
+        $candidate = $registration->candidate;
+        abort_unless($candidate, 404);
+
+        if ($owner = $this->emailOwner($data['email'], $candidate->file_number)) {
+            return $this->back($exam, 'error', "That email address already belongs to {$owner}. Each person needs their own, because result codes are sent to it.");
+        }
+
+        $had = filled($candidate->email);
+        $candidate->update(['email' => $data['email']]);
+        RegistrationLog::record($exam->id, 'email_updated', $candidate->file_number.($had ? ' · changed' : ' · added'), $data['reason'], $registration->id);
+
+        return $this->back($exam, 'status', 'Email saved for '.$candidate->file_number.'.');
     }
 
     public function remove(Request $request, Exam $exam, ExamRegistration $registration): RedirectResponse
@@ -407,6 +452,21 @@ class ExamCandidateController extends Controller
         return redirect()->route('officer.exams.candidates.index', $exam)->with($key, $message);
     }
 
+    /** The file number of a different staff member who already uses this address, or null. */
+    private function emailOwner(string $email, string $ownFileNumber): ?string
+    {
+        return StaffCandidate::whereRaw('lower(email) = ?', [mb_strtolower($email)])
+            ->where('file_number', '!=', $ownFileNumber)->value('file_number');
+    }
+
+    /** Active staff candidates on this exam with no email address on record. */
+    private function withoutEmail(Exam $exam): int
+    {
+        $ids = ExamRegistration::where('exam_id', $exam->id)->where('candidate_type', 'staff')->where('status', '!=', 'removed')->pluck('candidate_id');
+
+        return StaffCandidate::whereIn('id', $ids)->where(fn ($q) => $q->whereNull('email')->orWhere('email', ''))->count();
+    }
+
     private function norm(string $value): string
     {
         return preg_replace('/\s+/', ' ', mb_strtolower(trim($value)));
@@ -427,7 +487,7 @@ class ExamCandidateController extends Controller
 
         $header = array_map(fn ($h) => strtolower(trim(str_replace("\xEF\xBB\xBF", '', (string) $h))), $header);
 
-        foreach (['file_number', 'surname', 'first_name'] as $required) {
+        foreach (['file_number', 'surname', 'first_name', 'email'] as $required) {
             if (! in_array($required, $header, true)) {
                 return [[], ["The file needs a \"{$required}\" column. Download the template to see the columns."]];
             }
@@ -441,6 +501,7 @@ class ExamCandidateController extends Controller
         $onList = StaffCandidate::whereIn('id', $activeIds)->pluck('file_number')->flip();
 
         $seen = [];
+        $emails = [];
         $line = 1;
 
         while (($cells = fgetcsv($handle, null, ',', '"', '')) !== false) {
@@ -478,8 +539,18 @@ class ExamCandidateController extends Controller
                 $rowErrors[] = 'the cadre and level ("'.trim(($row['cadre'] ?? '').' '.($row['level'] ?? '')).'") do not match this exam\'s category ("'.$exam->category->name.'")';
             }
 
-            if (($row['email'] ?? '') !== '' && ! filter_var($row['email'], FILTER_VALIDATE_EMAIL)) {
+            $email = mb_strtolower($row['email'] ?? '');
+            if ($email === '') {
+                $rowErrors[] = 'the email address is missing (result codes and decisions are sent to it)';
+            } elseif (! filter_var($email, FILTER_VALIDATE_EMAIL)) {
                 $rowErrors[] = 'the email address is not valid';
+            } elseif (isset($emails[$email])) {
+                $rowErrors[] = "the email address {$email} is also used on row {$emails[$email]}. Each person needs their own";
+            } elseif ($owner = $this->emailOwner($email, $number)) {
+                $rowErrors[] = "the email address {$email} already belongs to {$owner}. Each person needs their own";
+            }
+            if ($email !== '') {
+                $emails[$email] ??= $line;
             }
             if (mb_strlen($row['phone'] ?? '') > 30) {
                 $rowErrors[] = 'the phone number is too long';
@@ -501,7 +572,7 @@ class ExamCandidateController extends Controller
                 'level' => ($row['level'] ?? '') ?: null,
                 'department' => ($row['department'] ?? '') ?: null,
                 'phone' => ($row['phone'] ?? '') ?: null,
-                'email' => ($row['email'] ?? '') ?: null,
+                'email' => $email,
             ];
         }
 

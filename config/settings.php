@@ -11,6 +11,7 @@ return [
         'results' => ['title' => 'Candidates checking their results', 'text' => 'How long they can read, and how hard it is to guess a PIN.'],
         'interns' => ['title' => 'Intern applications', 'text' => 'Email verification and passwords for applicants.'],
         'staff' => ['title' => 'Staff accounts', 'text' => 'Rules for the people who run the system.'],
+        'appeals' => ['title' => 'Asking for a remark', 'text' => 'When candidates may ask for their result to be checked.'],
     ],
 
     'items' => [
@@ -26,6 +27,10 @@ return [
         'exam.max_wrong_pins' => [
             'group' => 'exam_day', 'label' => 'Wrong PINs before an account locks', 'unit' => 'tries', 'default' => 5, 'min' => 3, 'max' => 10,
             'help' => 'An invigilator unlocks it. Lower is safer.',
+        ],
+        'exam.max_time_grants' => [
+            'group' => 'exam', 'label' => 'Times an invigilator can give one candidate time back', 'unit' => 'times', 'default' => 2, 'min' => 1, 'max' => 5,
+            'help' => 'Per candidate, per exam. Exam officers are not limited, but every grant needs a reason and is logged.',
         ],
         'exam.timer_grace_seconds' => [
             'group' => 'exam_day', 'label' => 'Extra time the server allows for a slow connection', 'unit' => 'seconds', 'default' => 2, 'min' => 0, 'max' => 10,
@@ -79,6 +84,10 @@ return [
             'group' => 'interns', 'label' => 'Wait before another code can be sent', 'unit' => 'seconds', 'default' => 60, 'min' => 30, 'max' => 300,
             'help' => '',
         ],
+        'intern.min_documents' => [
+            'group' => 'interns', 'label' => 'Documents an applicant must upload before submitting', 'unit' => 'documents', 'default' => 2, 'min' => 1, 'max' => 5,
+            'help' => 'Credentials and supporting documents, not counting the passport photo. An applicant can upload up to 8.',
+        ],
         'intern.min_password_length' => [
             'group' => 'interns', 'label' => 'Shortest applicant password', 'unit' => 'characters', 'default' => 8, 'min' => 8, 'max' => 32,
             'help' => 'Applies to new accounts. They also need letters and numbers.',
@@ -88,6 +97,16 @@ return [
         'staff.min_password_length' => [
             'group' => 'staff', 'label' => 'Shortest staff password', 'unit' => 'characters', 'default' => 10, 'min' => 6, 'max' => 32,
             'help' => 'Applies when a password is next changed. Staff also need upper and lower case letters and numbers.',
+        ],
+
+        // ---- Appeals
+        'appeals.window_days' => [
+            'group' => 'appeals', 'label' => 'Candidates can ask for a remark for', 'unit' => 'days', 'default' => 7, 'min' => 0, 'max' => 60,
+            'help' => 'Counted from the day results are released. 0 switches online requests off; the exam office can still log one for a candidate.',
+        ],
+        'appeals.max_per_exam' => [
+            'group' => 'appeals', 'label' => 'Requests one candidate may make per exam', 'unit' => 'requests', 'default' => 1, 'min' => 1, 'max' => 3,
+            'help' => 'The exam office can log one more for a candidate if there is a good reason.',
         ],
     ],
 ];

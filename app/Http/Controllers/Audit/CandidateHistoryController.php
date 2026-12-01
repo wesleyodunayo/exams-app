@@ -23,7 +23,7 @@ class CandidateHistoryController extends Controller
         // What staff did to this registration
         $items = AuditLog::where('subject_type', 'registration')->where('subject_id', $registration->id)->get()->map(fn (AuditLog $l) => [
             'at' => $l->created_at,
-            'who' => $l->actor_name ?? 'System',
+            'who' => $l->actor_name ?? ($l->action === 'appeal.opened' ? $name : 'System'),
             'text' => preg_replace('/ · .*/', '', $l->summary),
             'detail' => $l->reason,
             'kind' => $l->isSensitive() ? 'warn' : 'staff',
