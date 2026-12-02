@@ -1,4 +1,4 @@
-<?php
+<?php declare(strict_types=1);
 
 namespace App\Http\Controllers\Staff;
 
@@ -21,7 +21,7 @@ class AccountController extends Controller
     {
         $data = $request->validate([
             'current_password' => ['required', 'current_password'],
-            'password' => ['required', 'confirmed', 'different:current_password', Password::min(\App\Support\Settings::int('staff.min_password_length'))->mixedCase()->numbers()],
+            'password' => ['required', 'confirmed', 'different:current_password', Password::min(\App\Support\Settings::int('staff.min_password_length'))],
         ], [
             'current_password.current_password' => 'The current password is not correct.',
             'password.different' => 'The new password must be different from the current one.',

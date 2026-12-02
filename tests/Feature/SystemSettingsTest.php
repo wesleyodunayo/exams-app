@@ -110,6 +110,8 @@ it('sends signed-out visitors to the staff sign-in', function () {
 it('shows the standard value and allowed range beside each setting', function () {
     $this->actingAs(settingsUser())->get(route('admin.settings.edit'))->assertOk()
         ->assertSee('Standard: 5 tries · allowed 3 to 10')
+        ->assertSee('Times an invigilator can give one candidate time back')
+        ->assertSee('name="s_exam__max_time_grants"', false)
         ->assertSee('Exam day')->assertSee('Candidates checking their results')->assertSee('Intern applications')->assertSee('Staff accounts');
 });
 

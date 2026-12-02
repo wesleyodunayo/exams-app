@@ -29,7 +29,7 @@ return [
             'help' => 'An invigilator unlocks it. Lower is safer.',
         ],
         'exam.max_time_grants' => [
-            'group' => 'exam', 'label' => 'Times an invigilator can give one candidate time back', 'unit' => 'times', 'default' => 2, 'min' => 1, 'max' => 5,
+            'group' => 'exam_day', 'label' => 'Times an invigilator can give one candidate time back', 'unit' => 'times', 'default' => 2, 'min' => 1, 'max' => 5,
             'help' => 'Per candidate, per exam. Exam officers are not limited, but every grant needs a reason and is logged.',
         ],
         'exam.timer_grace_seconds' => [
@@ -89,7 +89,7 @@ return [
             'help' => 'Credentials and supporting documents, not counting the passport photo. An applicant can upload up to 8.',
         ],
         'intern.min_password_length' => [
-            'group' => 'interns', 'label' => 'Shortest applicant password', 'unit' => 'characters', 'default' => 8, 'min' => 8, 'max' => 32,
+            'group' => 'interns', 'label' => 'Shortest applicant password', 'unit' => 'characters', 'default' => 8, 'min' => 6, 'max' => 32,
             'help' => 'Applies to new accounts. They also need letters and numbers.',
         ],
 
