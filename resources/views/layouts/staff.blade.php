@@ -20,10 +20,10 @@
         </button>
     </div>
 
-    <aside id="rail" class="fixed inset-y-0 left-0 z-20 hidden w-64 flex-col bg-blue-900 pt-16 text-white lg:flex lg:pt-0 max-lg:w-full max-lg:max-w-xs [&.open]:flex">
+    <aside id="rail" class="fixed inset-y-0 left-0 z-20 hidden w-64 flex-col bg-blue-900 pt-16 text-white lg:flex lg:pt-0 max-lg:w-full max-lg:max-w-xs max-lg:overflow-y-auto max-lg:overscroll-contain [&.open]:flex">
         <div class="hidden px-6 pb-6 pt-7 lg:block"><x-brand :dark="true" class="text-white" /></div>
 
-        <nav class="flex-1 space-y-0.5 overflow-y-auto px-3 py-2" aria-label="Main">
+        <nav class="space-y-0.5 px-3 py-2 lg:min-h-0 lg:flex-1 lg:overflow-y-auto" aria-label="Main">
             @foreach ($staffRole?->navLinks() ?? [] as [$label, $route, $pattern])
                 @php $active = request()->routeIs($pattern); @endphp
                 <a href="{{ route($route) }}" @if ($active) aria-current="page" @endif
