@@ -8,25 +8,32 @@ use Illuminate\Support\Facades\Hash;
 
 class InitialAdminSeeder extends Seeder
 {
-    public function run(): void
-    {
-        $email = 'wesodu448@gmail.com';
+public function run(): void
+{
+    $email    = config('initial_admin.email');
+    $password = config('initial_admin.password');
 
-        // Only create if missing, so a redeploy never resets the password
-        if (DB::table('users')->where('email', $email)->exists()) {
-            return;
-        }
-
-        $now = now();
-        DB::table('users')->insert([
-            'name' => 'Super Admin',
-            'email' => $email,
-            'password' => Hash::make('SKuk@@11!'),
-            'role' => 'super_admin',
-            'is_active' => true,
-            'email_verified_at' => $now,
-            'created_at' => $now,
-            'updated_at' => $now,
-        ]);
+    // Nothing configured: skip, so no account is ever created with a default password
+    if (! $email || ! $password) {
+        $this->command?->warn('INITIAL_ADMIN_EMAIL / INITIAL_ADMIN_PASSWORD not set; skipping.');
+        return;
     }
+
+    // Only create if missing, so a redeploy never resets the password
+    if (DB::table('users')->where('email', $email)->exists()) {
+        return;
+    }
+
+    $now = now();
+    DB::table('users')->insert([
+        'name'              => config('initial_admin.name'),
+        'email'             => $email,
+        'password'          => Hash::make($password),
+        'role'              => 'super_admin',
+        'is_active'         => true,
+        'email_verified_at' => $now,
+        'created_at'        => $now,
+        'updated_at'        => $now,
+    ]);
+}
 }
