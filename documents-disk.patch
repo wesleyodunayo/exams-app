@@ -1,0 +1,217 @@
+diff --git a/.env.example b/.env.example
+index c7e43ca..7f3f525 100644
+--- a/.env.example
++++ b/.env.example
+@@ -35,6 +35,10 @@ SESSION_DOMAIN=null
+ 
+ BROADCAST_CONNECTION=log
+ FILESYSTEM_DISK=local
++# Applicant passports and credentials: local | documents | s3
++DOCUMENTS_DISK=local
++# For DOCUMENTS_DISK=documents: the mounted persistent disk path (e.g. /var/data/documents)
++DOCUMENTS_PATH=
+ QUEUE_CONNECTION=database
+ 
+ CACHE_STORE=database
+diff --git a/app/Http/Controllers/Intern/DocumentController.php b/app/Http/Controllers/Intern/DocumentController.php
+index 4bf410f..2e50f96 100644
+--- a/app/Http/Controllers/Intern/DocumentController.php
++++ b/app/Http/Controllers/Intern/DocumentController.php
+@@ -6,29 +6,29 @@
+ use App\Models\ApplicantDocument;
+ use Illuminate\Http\RedirectResponse;
+ use Illuminate\Http\Request;
+-use Illuminate\Support\Facades\Storage;
+-use Symfony\Component\HttpFoundation\BinaryFileResponse;
++use App\Support\DocumentStorage;
++use Symfony\Component\HttpFoundation\Response;
+ 
+ class DocumentController extends Controller
+ {
+     /** An applicant can open only their own passport photo. */
+-    public function show(Request $request, string $kind): BinaryFileResponse
++    public function show(Request $request, string $kind): Response
+     {
+         abort_unless($kind === 'passport', 404);
+ 
+         $path = $request->user('applicant')->passport_path;
+ 
+-        abort_unless($path && Storage::disk('local')->exists($path), 404);
++        abort_unless($path && DocumentStorage::disk()->exists($path), 404);
+ 
+-        return response()->file(Storage::disk('local')->path($path));
++        return DocumentStorage::disk()->response($path);
+     }
+ 
+     /** An applicant can open only their own credentials and supporting documents. */
+-    public function file(Request $request, ApplicantDocument $document): BinaryFileResponse
++    public function file(Request $request, ApplicantDocument $document): Response
+     {
+-        abort_unless($document->applicant_id === $request->user('applicant')->id && Storage::disk('local')->exists($document->path), 404);
++        abort_unless($document->applicant_id === $request->user('applicant')->id && DocumentStorage::disk()->exists($document->path), 404);
+ 
+-        return response()->file(Storage::disk('local')->path($document->path));
++        return DocumentStorage::disk()->response($document->path);
+     }
+ 
+     /** Remove one of their own documents, while the application can still be changed. */
+@@ -39,7 +39,7 @@ public function destroy(Request $request, ApplicantDocument $document): Redirect
+         abort_unless($document->applicant_id === $applicant->id, 404);
+         abort_unless($applicant->canEditProfile(), 403, 'Your application can no longer be changed.');
+ 
+-        Storage::disk('local')->delete($document->path);
++        DocumentStorage::disk()->delete($document->path);
+         $document->delete();
+ 
+         return redirect()->route('intern.profile.edit')->with('status', 'Document removed.');
+diff --git a/app/Http/Controllers/Intern/ProfileController.php b/app/Http/Controllers/Intern/ProfileController.php
+index 37baf54..642808d 100644
+--- a/app/Http/Controllers/Intern/ProfileController.php
++++ b/app/Http/Controllers/Intern/ProfileController.php
+@@ -9,7 +9,7 @@
+ use Illuminate\Http\RedirectResponse;
+ use Illuminate\Http\Request;
+ use Illuminate\Http\UploadedFile;
+-use Illuminate\Support\Facades\Storage;
++use App\Support\DocumentStorage;
+ use Illuminate\Support\Str;
+ use Illuminate\Validation\ValidationException;
+ use Illuminate\Validation\Rule;
+@@ -122,7 +122,7 @@ private function save(Request $request, Applicant $applicant): void
+                 'path' => $upload['file']->storeAs(
+                     'applicants/'.$applicant->id,
+                     'doc-'.Str::random(16).'.'.strtolower($upload['file']->getClientOriginalExtension()),
+-                    'local',
++                    DocumentStorage::name(),
+                 ),
+             ]);
+         }
+@@ -134,13 +134,13 @@ private function save(Request $request, Applicant $applicant): void
+     private function store(Applicant $applicant, UploadedFile $file, string $kind, ?string $old): string
+     {
+         if ($old) {
+-            Storage::disk('local')->delete($old);
++            DocumentStorage::disk()->delete($old);
+         }
+ 
+         return $file->storeAs(
+             'applicants/'.$applicant->id,
+             $kind.'-'.now()->timestamp.'.'.$file->getClientOriginalExtension(),
+-            'local',
++            DocumentStorage::name(),
+         );
+     }
+ 
+diff --git a/app/Http/Controllers/Officer/ApplicantReviewController.php b/app/Http/Controllers/Officer/ApplicantReviewController.php
+index 19226b7..b520883 100644
+--- a/app/Http/Controllers/Officer/ApplicantReviewController.php
++++ b/app/Http/Controllers/Officer/ApplicantReviewController.php
+@@ -9,12 +9,12 @@
+ use App\Models\ExamRegistration;
+ use App\Models\Intake;
+ use App\Models\RegistrationLog;
++use App\Support\DocumentStorage;
+ use Illuminate\Http\RedirectResponse;
+ use Illuminate\Http\Request;
+ use Illuminate\Support\Facades\DB;
+-use Illuminate\Support\Facades\Storage;
+ use Illuminate\View\View;
+-use Symfony\Component\HttpFoundation\BinaryFileResponse;
++use Symfony\Component\HttpFoundation\Response;
+ 
+ class ApplicantReviewController extends Controller
+ {
+@@ -58,22 +58,22 @@ public function show(Applicant $applicant): View
+         ]);
+     }
+ 
+-    public function document(Applicant $applicant, string $kind): BinaryFileResponse
++    public function document(Applicant $applicant, string $kind): Response
+     {
+         abort_unless($kind === 'passport', 404);
+ 
+         $path = $applicant->passport_path;
+-        abort_unless($path && Storage::disk('local')->exists($path), 404);
++        abort_unless($path && DocumentStorage::disk()->exists($path), 404);
+ 
+-        return response()->file(Storage::disk('local')->path($path));
++        return DocumentStorage::disk()->response($path);
+     }
+ 
+     /** One of the applicant's credentials or supporting documents. */
+-    public function documentFile(Applicant $applicant, \App\Models\ApplicantDocument $document): BinaryFileResponse
++    public function documentFile(Applicant $applicant, \App\Models\ApplicantDocument $document): Response
+     {
+-        abort_unless($document->applicant_id === $applicant->id && Storage::disk('local')->exists($document->path), 404);
++        abort_unless($document->applicant_id === $applicant->id && DocumentStorage::disk()->exists($document->path), 404);
+ 
+-        return response()->file(Storage::disk('local')->path($document->path));
++        return DocumentStorage::disk()->response($document->path);
+     }
+ 
+     /**
+diff --git a/app/Support/DocumentStorage.php b/app/Support/DocumentStorage.php
+new file mode 100644
+index 0000000..3c7ab96
+--- /dev/null
++++ b/app/Support/DocumentStorage.php
+@@ -0,0 +1,25 @@
++<?php
++
++namespace App\Support;
++
++use Illuminate\Contracts\Filesystem\Filesystem;
++use Illuminate\Support\Facades\Storage;
++
++/**
++ * The disk that holds applicant passports and credentials.
++ *
++ * Set DOCUMENTS_DISK in .env: "local" for development, or "documents" / "s3" on a host
++ * where the container's own disk is wiped on every deploy (e.g. Render).
++ */
++class DocumentStorage
++{
++    public static function name(): string
++    {
++        return (string) config('filesystems.documents_disk', 'local');
++    }
++
++    public static function disk(): Filesystem
++    {
++        return Storage::disk(self::name());
++    }
++}
+diff --git a/config/filesystems.php b/config/filesystems.php
+index 37d8fca..9d22d22 100644
+--- a/config/filesystems.php
++++ b/config/filesystems.php
+@@ -15,6 +15,13 @@
+ 
+     'default' => env('FILESYSTEM_DISK', 'local'),
+ 
++    /*
++    | Disk for applicant passports and credentials (see App\Support\DocumentStorage).
++    | "local" is wiped on every deploy on hosts like Render: point this at the
++    | "documents" disk (a mounted persistent disk) or "s3" there.
++    */
++    'documents_disk' => env('DOCUMENTS_DISK', 'local'),
++
+     /*
+     |--------------------------------------------------------------------------
+     | Filesystem Disks
+@@ -38,6 +45,15 @@
+             'report' => false,
+         ],
+ 
++        // A persistent volume mounted by the host (e.g. a Render disk at /var/data).
++        'documents' => [
++            'driver' => 'local',
++            'root' => env('DOCUMENTS_PATH', storage_path('app/private')),
++            'serve' => false,
++            'throw' => false,
++            'report' => false,
++        ],
++
+         'public' => [
+             'driver' => 'local',
+             'root' => storage_path('app/public'),
