@@ -1,4 +1,4 @@
-<?php
+<?php declare(strict_types=1);
 
 namespace App\Http\Controllers\Candidate;
 
@@ -262,13 +262,21 @@ class MyResultsController extends Controller
 
         $code = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
 
-        StaffResultCode::create([
+        $record = StaffResultCode::create([
             'staff_candidate_id' => $candidate->id,
             'code_hash' => Hash::make($code),
             'expires_at' => now()->addMinutes(\App\Support\Settings::int('results.code_minutes')),
         ]);
 
-        Mail::to($candidate->email)->send(new ResultsCodeMail($candidate->first_name, $code, \App\Support\Settings::int('results.code_minutes')));
+        try {
+            Mail::to($candidate->email)->send(new ResultsCodeMail($candidate->first_name, $code, \App\Support\Settings::int('results.code_minutes')));
+        } catch (\Throwable $e) {
+            // Log it for us, remove the code that can never be used, and keep the page's answer identical.
+            report($e);
+            $record->delete();
+
+            return;
+        }
 
         Audit::record('candidate.results_code_sent', 'results', 'Results code emailed · '.$candidate->file_number, $this->about($candidate));
     }

@@ -1,58 +1,51 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# Mail switch package (ExamSphere)
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+Lets you turn email off until a sending domain is ready, without 500 errors.
 
-## About Laravel
+## Files in this zip (copy into your project, same paths)
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+| File | Action |
+| --- | --- |
+| `app/Support/MailGate.php` | New |
+| `app/Http/Middleware/EnsureMailEnabled.php` | New |
+| `app/Http/Controllers/Candidate/MyResultsController.php` | Replace (only `issueCode()` changed: send is wrapped in try/catch) |
+| `config/settings.php` | Replace (adds `mail.enabled`, default 0 = off) |
+| `routes/results.php` | Replace your staff results routes file (use your original file name; adds the gate to `notify`) |
+| `routes/candidate-results-snippet.php` | Reference only: add `->middleware('mail.enabled')` to your four my-results email routes |
+| `resources/views-snippets/email-link.blade.php` | Reference only: the two view edits |
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+## Manual edit: register the middleware alias
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+In `bootstrap/app.php`, inside `->withMiddleware(function (Middleware $middleware) { ... })`, add:
 
-## Learning Laravel
-
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.
-
-In addition, [Laracasts](https://laracasts.com) contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
-
-You can also watch bite-sized lessons with real-world projects on [Laravel Learn](https://laravel.com/learn), where you will be guided through building a Laravel application from scratch while learning PHP fundamentals.
-
-## Agentic Development
-
-Laravel's predictable structure and conventions make it ideal for AI coding agents like Claude Code, Cursor, and GitHub Copilot. Install [Laravel Boost](https://laravel.com/docs/ai) to supercharge your AI workflow:
-
-```bash
-composer require laravel/boost --dev
-
-php artisan boost:install
+```php
+$middleware->alias([
+    'mail.enabled' => \App\Http\Middleware\EnsureMailEnabled::class,
+]);
 ```
 
-Boost provides your agent 15+ tools and skills that help agents build Laravel applications while following best practices.
+If you already have an `alias([...])` call, add the line to it instead.
 
-## Contributing
+## Render environment
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+```
+MAIL_MAILER=log
+```
 
-## Code of Conduct
+Mail sent by accident is written to the log instead of timing out on SMTP.
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+## Check these
 
-## Security Vulnerabilities
+1. `Settings::int('mail.enabled')` must read the default from `config/settings.php` like your other settings. It should, since it works the same way as the others.
+2. Update the flash-message key (`status`) in the middleware if your layouts show a different key.
+3. The verify route paths and names in the snippet are guesses. Match them to your existing routes.
+4. Search the project for `Mail::` and `Notification::`. The intern email OTP flow also needs the `mail.enabled` middleware (or manual verification by admin staff) while mail is off.
+5. If `ResultController@notify` also sends SMS, gating the route blocks that too. Split the method so only the email part is skipped.
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+## Turning email on later
 
-## License
+Buy a domain, verify it in Resend, set `MAIL_MAILER=resend`, `RESEND_API_KEY`, `MAIL_FROM_ADDRESS`, `MAIL_FROM_NAME`, then set "Send emails from the system" to 1 in System settings.
 
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+## Not included
+
+The tab-away penalty settings are parked until the mail work is finished.

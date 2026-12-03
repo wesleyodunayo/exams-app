@@ -2,13 +2,14 @@
 
 namespace App\Support;
 
-use App\Models\Setting;
-
+/**
+ * One place to ask "is the system allowed to send email right now?"
+ * Controlled by the "mail.enabled" system setting (0 = off, 1 = on).
+ */
 class MailGate
 {
     public static function enabled(): bool
     {
-        // Replace Setting::get(...) with however your app reads a system setting.
-        return (bool) Setting::get('mail.enabled', 0);
+        return Settings::int('mail.enabled') === 1;
     }
 }
