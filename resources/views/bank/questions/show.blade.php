@@ -35,7 +35,7 @@
             <form method="POST" action="{{ route('bank.questions.retire', $question) }}" onsubmit="return confirm('Retire this question? It will not be used in new papers.')">@csrf<button class="btn btn-neutral btn-sm">Retire</button></form>
         @endcan
         @can('delete', $question)
-            <form method="POST" action="{{ route('bank.questions.destroy', $question) }}" onsubmit="return confirm('Delete this draft?')">@csrf @method('DELETE')<button class="btn btn-danger btn-sm">Delete</button></form>
+            <form method="POST" action="{{ route('bank.questions.destroy', $question) }}" onsubmit="return confirm('Delete this question?')">@csrf @method('DELETE')<button class="btn btn-danger btn-sm">Delete</button></form>
         @endcan
     </x-slot:actions>
 </x-page-head>

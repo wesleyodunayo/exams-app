@@ -40,7 +40,8 @@ class QuestionPolicy
 
     public function delete(User $user, Question $question): bool
     {
-        return $this->update($user, $question);
+        return in_array($question->status, ['draft', 'in_review'], true)
+            && ($this->is($user, 'super_admin', 'exam_officer', 'reviewer') || $this->update($user, $question));
     }
 
     public function submit(User $user, Question $question): bool

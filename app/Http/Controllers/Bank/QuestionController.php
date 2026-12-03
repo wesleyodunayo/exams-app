@@ -1,4 +1,6 @@
-<?php declare(strict_types=1);
+<?php
+
+declare(strict_types=1);
 
 namespace App\Http\Controllers\Bank;
 
@@ -121,7 +123,7 @@ class QuestionController extends Controller
 
         $question->delete();
 
-        return redirect()->route('bank.questions.index')->with('status', 'Draft deleted.');
+        return redirect()->route('bank.questions.index')->with('status', 'Question deleted.');
     }
 
     // ---- Review workflow: draft -> in review -> approved -> retired ----
@@ -235,6 +237,34 @@ class QuestionController extends Controller
         $message = "{$approved} question(s) approved.".($skipped ? " {$skipped} skipped (you cannot approve your own questions)." : '');
 
         return redirect()->route('bank.questions.index', ['status' => 'in_review'])->with('status', $message);
+    }
+
+    public function deleteSelected(Request $request): RedirectResponse
+    {
+        $data = $request->validate([
+            'ids' => ['required', 'array', 'min:1'],
+            'ids.*' => ['required', 'integer'],
+        ], [
+            'ids.required' => 'Select at least one question to delete.',
+        ]);
+
+        $ids = array_values(array_unique($data['ids']));
+        $questions = Question::whereIn('id', $ids)->get();
+        $deleted = 0;
+        $skipped = count($ids) - $questions->count();
+
+        foreach ($questions as $question) {
+            if (Gate::allows('delete', $question)) {
+                $question->delete();
+                $deleted++;
+            } else {
+                $skipped++;
+            }
+        }
+
+        $message = "{$deleted} question(s) deleted.".($skipped ? " {$skipped} skipped (you cannot delete these questions)." : '');
+
+        return redirect()->route('bank.questions.index', ['status' => $request->input('status', 'all')])->with('status', $message);
     }
 
     // ---- Helpers ----

@@ -37,3 +37,10 @@ public function run(): void
     ]);
 }
 }
+
+postgresql:// examspheredb_user:GkHxvWI63hscMjrcrLPMErt4247LtuZJ@dpg-dc8nq6om7kps73dulgog-a/examspheredb
+
+postgresql:// examsphere_uomm_user:SrcLdXChJAl65IV0Na3clY6GEaB1eWN8@dpg-dc7c31dg1s2s73b53qt0-a/examsphere_uomm
+
+postgresql:// examspheredb_user:GkHxvWI63hscMjrcrLPMErt4247LtuZJ@dpg-dc8nq6om7kps73dulgog-a.ohio-postgres.render.com/examspheredb
+

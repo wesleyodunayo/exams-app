@@ -26,7 +26,7 @@ final class AuditCatalog
         'candidate_removed', 'list_discarded', 'extra_time_set', 'email_updated',
         'time_granted', 'sitting_paused', 'sitting_resumed', 'time_given_all',
         'staff.deactivated', 'staff.password_reset', 'auth.failed', 'candidate.locked', 'candidate.results_code_failed', 'candidate.results_pin_locked', 'audit.export', 'admin.settings.update',
-        'bank.questions.destroy', 'officer.exams.reopen', 'officer.exams.sittings.destroy',
+        'bank.questions.destroy', 'bank.questions.delete-selected', 'officer.exams.reopen', 'officer.exams.sittings.destroy',
         'officer.applicants.reject', 'bank.questions.retire',
         'appeal.rescored', 'appeal.key_corrected',
     ];
@@ -42,6 +42,7 @@ final class AuditCatalog
         'bank.questions.withdraw' => ['questions', 'Took a question back to draft'],
         'bank.questions.approve' => ['questions', 'Approved a question'],
         'bank.questions.approve-selected' => ['questions', 'Approved selected questions'],
+        'bank.questions.delete-selected' => ['questions', 'Deleted selected questions'],
         'bank.questions.return' => ['questions', 'Returned a question to its author'],
         'bank.questions.retire' => ['questions', 'Retired a question'],
         'bank.questions.version' => ['questions', 'Created a new version of a question'],

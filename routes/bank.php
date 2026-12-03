@@ -17,6 +17,7 @@ Route::prefix('bank')
         Route::post('questions', [QuestionController::class, 'store'])->name('questions.store');
         Route::post('questions/submit-all', [QuestionController::class, 'submitAll'])->name('questions.submit-all');
         Route::post('questions/approve-selected', [QuestionController::class, 'approveSelected'])->name('questions.approve-selected');
+        Route::post('questions/delete-selected', [QuestionController::class, 'deleteSelected'])->name('questions.delete-selected');
         Route::get('questions/{question}', [QuestionController::class, 'show'])->name('questions.show');
         Route::get('questions/{question}/edit', [QuestionController::class, 'edit'])->name('questions.edit');
         Route::put('questions/{question}', [QuestionController::class, 'update'])->name('questions.update');

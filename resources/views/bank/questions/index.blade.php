@@ -57,13 +57,19 @@
     <button class="rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold hover:bg-slate-100 dark:border-slate-600 dark:hover:bg-slate-700">Filter</button>
 </form>
 
-<form method="POST" action="{{ route('bank.questions.approve-selected') }}" class="{{ $card }} !p-4 sm:!p-5">
+<form method="POST" action="{{ route('bank.questions.delete-selected') }}" class="{{ $card }} !p-4 sm:!p-5">
     @csrf
+    <input type="hidden" name="status" value="{{ $status }}">
 
-    @if ($canReview && $status === 'in_review' && $questions->isNotEmpty())
+    @if ($canReview && in_array($status, ['draft', 'in_review'], true) && $questions->isNotEmpty())
         <div class="mb-3 flex items-center justify-between gap-3">
             <label class="flex items-center gap-2 text-sm"><input type="checkbox" id="select-all" class="h-4 w-4 accent-blue-700"> <span>Select all</span></label>
-            <button class="rounded-lg bg-green-700 px-4 py-1.5 text-sm font-semibold text-white hover:bg-green-800">Approve selected</button>
+            <div class="flex gap-2">
+                @if ($status === 'in_review')
+                    <button formaction="{{ route('bank.questions.approve-selected') }}" class="rounded-lg bg-green-700 px-4 py-1.5 text-sm font-semibold text-white hover:bg-green-800">Approve selected</button>
+                @endif
+                <button type="submit" onclick="return confirm('Delete the selected questions?')" class="rounded-lg bg-red-700 px-4 py-1.5 text-sm font-semibold text-white hover:bg-red-800">Delete selected</button>
+            </div>
         </div>
     @endif
 
@@ -81,7 +87,7 @@
                 <tbody>
                 @foreach ($questions as $q)
                     <tr class="border-b border-slate-200 align-top dark:border-slate-700">
-                        <td class="py-2.5">@can('review', $q)<input type="checkbox" name="ids[]" value="{{ $q->id }}" class="row-check h-4 w-4 accent-blue-700" aria-label="Select question">@endcan</td>
+                        <td class="py-2.5">@if ($canReview) @canany(['delete', 'review'], $q)<input type="checkbox" name="ids[]" value="{{ $q->id }}" class="row-check h-4 w-4 accent-blue-700" aria-label="Select question">@endcanany @endif</td>
                         <td class="py-2.5 pr-2">
                             <a href="{{ route('bank.questions.show', $q) }}" class="text-base font-semibold text-slate-900 hover:text-blue-700 hover:underline dark:text-slate-100 dark:hover:text-blue-300">{{ \Illuminate\Support\Str::limit($q->stem, 110) }}</a>
                             @if ($q->isReviewOverdue())<span class="chip chip-warn ml-1">Review due</span>@endif
