@@ -36,7 +36,7 @@ class QuestionController extends Controller
             ->when($request->filled('q'), fn ($q) => $q->where('stem', 'like', '%'.$request->query('q').'%'))
             ->when($request->boolean('overdue'), fn ($q) => $q->where('status', 'approved')->whereDate('review_due_on', '<', today()))
             ->latest('updated_at')
-            ->paginate(500)
+            ->paginate(20)
             ->withQueryString();
 
         return view('bank.questions.index', [
