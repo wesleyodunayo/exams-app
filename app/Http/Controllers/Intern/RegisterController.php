@@ -5,6 +5,8 @@ namespace App\Http\Controllers\Intern;
 use App\Http\Controllers\Controller;
 use App\Models\Applicant;
 use App\Models\Intake;
+use App\Support\MailGate;
+use App\Support\Settings;
 use App\Support\SingleDeviceSession;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\RedirectResponse;
@@ -44,7 +46,7 @@ class RegisterController extends Controller
             'other_names' => ['nullable', 'string', 'max:255'],
             'email' => ['required', 'email:rfc', 'max:255', 'unique:applicants,email'],
             'phone' => ['required', 'regex:'.PhoneNumber::PATTERN, 'unique:applicants,phone'],
-            'password' => ['required', 'confirmed', Password::min(\App\Support\Settings::int('intern.min_password_length'))->letters()->numbers()],
+            'password' => ['required', 'confirmed', Password::min(Settings::int('intern.min_password_length'))->letters()->numbers()],
         ], [
             'email.unique' => 'An application already exists for this email address. Sign in instead.',
             'phone.unique' => 'An application already exists for this phone number. Sign in instead.',
@@ -57,6 +59,11 @@ class RegisterController extends Controller
         $request->session()->regenerate();
         $sessionToken = SingleDeviceSession::token($request);
         $applicant->forceFill(['active_session_token_hash' => SingleDeviceSession::hashToken($sessionToken)])->save();
+
+        // While email is switched off, the exam office confirms the address instead of a code
+        if (! MailGate::enabled()) {
+            return redirect()->route('intern.verify');
+        }
 
         $applicant->sendEmailOtp();
 

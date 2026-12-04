@@ -27,7 +27,7 @@ final class AuditCatalog
         'time_granted', 'sitting_paused', 'sitting_resumed', 'time_given_all',
         'staff.deactivated', 'staff.password_reset', 'auth.failed', 'candidate.locked', 'candidate.results_code_failed', 'candidate.results_pin_locked', 'audit.export', 'admin.settings.update',
         'bank.questions.destroy', 'bank.questions.delete-selected', 'officer.exams.reopen', 'officer.exams.sittings.destroy',
-        'officer.applicants.reject', 'bank.questions.retire',
+        'officer.applicants.reject', 'bank.questions.retire', 'intern.email_verified_by_staff',
         'appeal.rescored', 'appeal.key_corrected',
     ];
 

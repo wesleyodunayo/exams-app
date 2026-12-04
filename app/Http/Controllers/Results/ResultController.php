@@ -1,8 +1,12 @@
-<?php declare(strict_types=1);
+<?php
+
+declare(strict_types=1);
 
 namespace App\Http\Controllers\Results;
 
 use App\Http\Controllers\Controller;
+use App\Models\AnswerKeyCorrection;
+use App\Models\Appeal;
 use App\Models\Applicant;
 use App\Models\Attempt;
 use App\Models\AttemptEvent;
@@ -13,17 +17,18 @@ use App\Models\RegistrationLog;
 use App\Models\Result;
 use App\Models\StaffCandidate;
 use App\Services\RankingService;
+use App\Services\ResultNotifier;
+use App\Support\MailGate;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class ResultController extends Controller
 {
-    public function __construct(private RankingService $ranking)
-    {
-    }
+    public function __construct(private RankingService $ranking) {}
 
     // ---- Screens ----
 
@@ -74,7 +79,7 @@ class ResultController extends Controller
         $all = $rows->pluck('result');
 
         return view('results.show', [
-            'notifications' => app(\App\Services\ResultNotifier::class)->summary($exam),
+            'notifications' => app(ResultNotifier::class)->summary($exam),
             'exam' => $exam,
             'rows' => $shown,
             'outcome' => $outcome,
@@ -108,8 +113,8 @@ class ResultController extends Controller
             'candidate' => $candidate,
             'result' => $attempt->result,
             'questions' => $questions,
-            'corrections' => \App\Models\AnswerKeyCorrection::where('exam_id', $registration->exam_id)->orderBy('id')->get()->keyBy('question_id'),
-            'appeals' => \App\Models\Appeal::where('exam_registration_id', $registration->id)->latest('id')->get(),
+            'corrections' => AnswerKeyCorrection::where('exam_id', $registration->exam_id)->orderBy('id')->get()->keyBy('question_id'),
+            'appeals' => Appeal::where('exam_registration_id', $registration->id)->latest('id')->get(),
             'events' => $attempt->events()->orderBy('id')->get(),
             'rank' => $attempt->result ? $this->ranking->ranked($registration->exam)->firstWhere(fn ($r) => $r['result']->id === $attempt->result->id)['rank'] ?? null : null,
         ]);
@@ -163,17 +168,25 @@ class ResultController extends Controller
             return $this->back($exam, 'error', "{$writing} candidate(s) are still writing. Wait until they finish, or run php artisan exams:finalize-attempts, then release.");
         }
 
-        DB::transaction(function () use ($exam, $request) {
+        // The release always goes ahead; only the email part waits while email is switched off
+        $notify = $request->boolean('notify') && $exam->result_release !== 'hidden';
+        $mailOn = MailGate::enabled();
+
+        DB::transaction(function () use ($exam, $notify, $mailOn) {
             $this->ranking->persist($exam);
             $exam->update(['results_released_at' => now()]);
             Result::where('exam_id', $exam->id)->update(['released_at' => now()]);
-            RegistrationLog::record($exam->id, 'results_released', 'Candidates see: '.$exam->result_release.($request->boolean('notify') ? ' · candidates emailed' : ''));
+            RegistrationLog::record($exam->id, 'results_released', 'Candidates see: '.$exam->result_release.($notify && $mailOn ? ' · candidates emailed' : ''));
         });
 
-        if ($request->boolean('notify') && $exam->result_release !== 'hidden') {
+        if ($notify && $mailOn) {
             $this->emailCandidates($exam);
 
             return $this->back($exam, 'status', 'Results released. Ranks and the shortlist are saved. Emails to candidates are going out now.');
+        }
+
+        if ($notify) {
+            return $this->back($exam, 'status', 'Results released. Ranks and the shortlist are saved, and result slips are available. Email is switched off, so candidates were not emailed.');
         }
 
         return $this->back($exam, 'status', 'Results released. Ranks and the shortlist are saved, and result slips are available.');
@@ -198,7 +211,7 @@ class ResultController extends Controller
     /** Runs after the page has been sent, so the officer is not left waiting on the mail server. */
     private function emailCandidates(Exam $exam): void
     {
-        dispatch(fn () => app(\App\Services\ResultNotifier::class)->notify($exam->fresh()))->afterResponse();
+        dispatch(fn () => app(ResultNotifier::class)->notify($exam->fresh()))->afterResponse();
     }
 
     public function withdraw(Exam $exam): RedirectResponse
@@ -232,7 +245,7 @@ class ResultController extends Controller
         }
         array_push($header, 'Total marks', 'Out of', 'Percentage', 'Result', 'Shortlisted', 'Submitted at', 'Tab-switch flags');
 
-        $filename = \Illuminate\Support\Str::slug($exam->title).'-results.csv';
+        $filename = Str::slug($exam->title).'-results.csv';
 
         return response()->streamDownload(function () use ($rows, $exam, $header) {
             $out = fopen('php://output', 'w');
@@ -306,7 +319,7 @@ class ResultController extends Controller
             $candidate = $registration->candidate_type === 'staff' ? $staff[$registration->candidate_id] ?? null : $applicants[$registration->candidate_id] ?? null;
 
             return $row + [
-                'candidate' => $candidate ?? new StaffCandidate(),
+                'candidate' => $candidate ?? new StaffCandidate,
                 'registration' => $registration,
                 'name' => $candidate?->full_name ?? '–',
                 'number' => $candidate?->file_number ?? $candidate?->application_number ?? '',

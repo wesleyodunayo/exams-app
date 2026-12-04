@@ -32,16 +32,44 @@ beforeEach(function () {
 
 it('blocks result notifications when email is disabled', function () {
     Mail::fake();
-    Setting::updateOrCreate(
-        ['key' => 'mail.enabled'],
-        ['value' => '0'],
-    );
+    mailEnabled(false);
     ['exam' => $exam] = markedExam();
+    $exam->update(['results_released_at' => now()]);
 
     $this->actingAs(examOfficer())
+        ->from(route('results.exams.show', $exam))
         ->post(route('results.exams.notify', $exam))
-        ->assertRedirect()
-        ->assertSessionHas('status');
+        ->assertRedirect(route('results.exams.show', $exam))
+        ->assertSessionHas('error', fn ($e) => str_contains($e, 'Email is switched off'));
+
+    Mail::assertNothingSent();
+    expect(ResultNotification::count())->toBe(0);
+});
+
+it('still releases results when email is off, and only skips the emails', function () {
+    Mail::fake();
+    mailEnabled(false);
+    ['exam' => $exam] = markedExam();
+
+    $this->actingAs(examOfficer())->post(route('results.exams.release', $exam), ['notify' => 1])
+        ->assertSessionHas('status', fn ($s) => str_contains($s, 'were not emailed'));
+
+    expect($exam->fresh()->results_released_at)->not->toBeNull()
+        ->and(Result::where('exam_id', $exam->id)->whereNull('released_at')->count())->toBe(0);
+    Mail::assertNothingSent();
+
+    // Nobody is recorded as told, so everyone is reached once email is switched on
+    mailEnabled();
+    expect(app(ResultNotifier::class)->notify($exam->fresh())['sent'])->toBe(2);
+});
+
+it('refuses to email from the command line while email is off', function () {
+    Mail::fake();
+    mailEnabled(false);
+    ['exam' => $exam] = markedExam();
+    $exam->update(['results_released_at' => now()]);
+
+    $this->artisan('exams:notify-results', ['exam' => $exam->id])->assertFailed();
 
     Mail::assertNothingSent();
 });

@@ -4,6 +4,7 @@ namespace App\Console\Commands;
 
 use App\Models\Exam;
 use App\Services\ResultNotifier;
+use App\Support\MailGate;
 use Illuminate\Console\Command;
 
 class NotifyResults extends Command
@@ -14,6 +15,12 @@ class NotifyResults extends Command
 
     public function handle(ResultNotifier $notifier): int
     {
+        if (! MailGate::enabled()) {
+            $this->error('Email is switched off. Turn on "Send emails from the system" in System settings first.');
+
+            return self::FAILURE;
+        }
+
         $exam = Exam::find($this->argument('exam'));
 
         if (! $exam) {

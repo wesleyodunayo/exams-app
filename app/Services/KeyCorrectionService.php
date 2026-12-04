@@ -11,6 +11,7 @@ use App\Models\ExamPaperQuestion;
 use App\Models\Question;
 use App\Models\User;
 use App\Support\Audit;
+use App\Support\MailGate;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
@@ -180,7 +181,7 @@ class KeyCorrectionService
     /** Email the people whose result changed. Only when results are out and the exam shows candidates something. */
     private function tell(Exam $exam, Collection $changed): void
     {
-        if (! $exam->results_released_at || $exam->result_release === 'hidden') {
+        if (! MailGate::enabled() || ! $exam->results_released_at || $exam->result_release === 'hidden') {
             return;
         }
 

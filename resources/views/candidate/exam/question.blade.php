@@ -12,7 +12,7 @@
      data-event-url="{{ route('candidate.exam.event') }}"
      data-state-url="{{ route('candidate.exam.state') }}"
      data-warn-seconds="{{ \App\Support\Settings::int('exam.warn_seconds') }}"
-     data-critical-seconds="{{ \App\Support\Settings::int('exam.critical_seconds') }}"
+     data-critical-seconds="{{ min(\App\Support\Settings::int('exam.critical_seconds'), \App\Support\Settings::int('exam.warn_seconds') - 1) }}"
      data-tab-grace-ms="{{ \App\Support\Settings::int('exam.tab_grace_seconds') * 1000 }}">
 
     <div class="drip" aria-hidden="true"><div id="bar" data-level="ok"></div></div>

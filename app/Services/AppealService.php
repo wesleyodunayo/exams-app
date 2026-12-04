@@ -8,6 +8,7 @@ use App\Models\ExamRegistration;
 use App\Models\Result;
 use App\Models\User;
 use App\Support\Audit;
+use App\Support\MailGate;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Throwable;
@@ -191,7 +192,7 @@ class AppealService
         $registration = $appeal->registration()->first();
         $candidate = $registration?->candidate;
 
-        if (! $candidate || blank($candidate->email)) {
+        if (! MailGate::enabled() || ! $candidate || blank($candidate->email)) {
             return;
         }
 

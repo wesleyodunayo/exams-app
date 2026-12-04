@@ -9,10 +9,15 @@ use Illuminate\Support\Facades\Route;
 Route::prefix('my-results')->name('myresults.')->group(function () {
     Route::get('/', [MyResultsController::class, 'create'])->name('request');
     Route::post('/', [MyResultsController::class, 'pin'])->name('pin');
-    Route::get('email', [MyResultsController::class, 'emailForm'])->name('email');
-    Route::post('email', [MyResultsController::class, 'send'])->name('send');
-    Route::get('code', [MyResultsController::class, 'verifyForm'])->name('verify');
-    Route::post('code', [MyResultsController::class, 'verify'])->name('verify.store');
+
+    // A one-time code by email for staff who lost their PIN. Unavailable while email is switched off.
+    Route::middleware('mail.enabled')->group(function () {
+        Route::get('email', [MyResultsController::class, 'emailForm'])->name('email');
+        Route::post('email', [MyResultsController::class, 'send'])->name('send');
+        Route::get('code', [MyResultsController::class, 'verifyForm'])->name('verify');
+        Route::post('code', [MyResultsController::class, 'verify'])->name('verify.store');
+    });
+
     Route::get('view', [MyResultsController::class, 'show'])->name('show');
     Route::post('logout', [MyResultsController::class, 'logout'])->name('logout');
 

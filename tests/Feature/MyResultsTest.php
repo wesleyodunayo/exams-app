@@ -16,6 +16,7 @@ use App\Models\SectionResult;
 use App\Models\StaffCandidate;
 use App\Models\StaffResultCode;
 use App\Models\User;
+use App\Support\Settings;
 use App\Support\SingleDeviceSession;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Mail;
@@ -73,7 +74,10 @@ function codeFor(string $file): string
     return $sent->first()->code;
 }
 
-beforeEach(fn () => RateLimiter::clear('myresults-send-ip:127.0.0.1'));
+beforeEach(function () {
+    RateLimiter::clear('myresults-send-ip:127.0.0.1');
+    mailEnabled(); // these tests cover the emailed-code route; MailSwitchTest covers it switched off
+});
 
 // ---- Getting in
 
@@ -556,7 +560,7 @@ it('follows the settings for PIN tries, how long a lock lasts and how long resul
     $pin = pinFor($f['registration']);
     $wrong = $pin === '000000' ? '111111' : '000000';
 
-    app(App\Support\Settings::class)->save(['results.pin_tries' => 3, 'results.pin_lock_minutes' => 30, 'results.read_minutes' => 10], null);
+    app(Settings::class)->save(['results.pin_tries' => 3, 'results.pin_lock_minutes' => 30, 'results.read_minutes' => 10], null);
 
     foreach (range(1, 3) as $ignored) {
         pinSignIn('F/SET', $wrong)->assertSessionHasErrors('pin');
@@ -571,4 +575,40 @@ it('follows the settings for PIN tries, how long a lock lasts and how long resul
 
     test()->travel(11)->minutes();                                // readable for 10 minutes now, not 30
     test()->get(route('myresults.show'))->assertRedirect(route('myresults.request'));
+});
+
+// ---- Email switched off
+
+it('sends people away from the emailed-code pages while email is switched off, and sends nothing', function () {
+    Mail::fake();
+    mailEnabled(false);
+    sat(['file' => 'F/700', 'email' => 'ada@example.com']);
+
+    $this->get(route('myresults.email'))->assertRedirect(route('myresults.request'))->assertSessionHas('status', fn ($s) => str_contains($s, 'contact the exam office'));
+    $this->post(route('myresults.send'), ['file_number' => 'F/700'])->assertRedirect(route('myresults.request'));
+    $this->get(route('myresults.verify'))->assertRedirect(route('myresults.request'));
+    $this->post(route('myresults.verify.store'), ['code' => '123456'])->assertRedirect(route('myresults.request'));
+
+    Mail::assertNothingSent();
+    expect(StaffResultCode::count())->toBe(0);
+});
+
+it('offers the emailed code only while email is switched on', function () {
+    mailEnabled(false);
+    $this->get(route('myresults.request'))->assertOk()->assertDontSee(route('myresults.email'))->assertSee('contact the exam office');
+
+    mailEnabled();
+    $this->get(route('myresults.request'))->assertOk()->assertSee(route('myresults.email'));
+});
+
+it('removes the code and answers exactly as usual when the email cannot be sent', function () {
+    sat(['file' => 'F/710', 'email' => 'ada@example.com']);
+    Mail::shouldReceive('to')->once()->with('ada@example.com')->andThrow(new RuntimeException('SMTP connection timed out'));
+
+    $this->post(route('myresults.send'), ['file_number' => 'F/710'])
+        ->assertRedirect(route('myresults.verify'))
+        ->assertSessionHas('status', fn ($s) => str_contains($s, 'If results are available'));
+
+    expect(StaffResultCode::count())->toBe(0)
+        ->and(AuditLog::where('action', 'candidate.results_code_sent')->exists())->toBeFalse();
 });

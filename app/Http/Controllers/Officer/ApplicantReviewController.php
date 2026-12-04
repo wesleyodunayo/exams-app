@@ -4,11 +4,14 @@ namespace App\Http\Controllers\Officer;
 
 use App\Http\Controllers\Controller;
 use App\Models\Applicant;
+use App\Models\ApplicantDocument;
 use App\Models\Exam;
 use App\Models\ExamCategory;
 use App\Models\ExamRegistration;
 use App\Models\Intake;
 use App\Models\RegistrationLog;
+use App\Support\Audit;
+use App\Support\MailGate;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -69,7 +72,7 @@ class ApplicantReviewController extends Controller
     }
 
     /** One of the applicant's credentials or supporting documents. */
-    public function documentFile(Applicant $applicant, \App\Models\ApplicantDocument $document): BinaryFileResponse
+    public function documentFile(Applicant $applicant, ApplicantDocument $document): BinaryFileResponse
     {
         abort_unless($document->applicant_id === $applicant->id && Storage::disk('local')->exists($document->path), 404);
 
@@ -126,6 +129,42 @@ class ApplicantReviewController extends Controller
         }
 
         return $this->decide($request, $applicant, 'returned', 'Returned to the applicant for correction.');
+    }
+
+    /**
+     * Confirm an applicant's email address for them. Only while email is switched off, when they
+     * cannot receive a code; the reason (for example, how the address was checked) is audited.
+     */
+    public function verifyEmail(Request $request, Applicant $applicant): RedirectResponse
+    {
+        if ($applicant->hasVerifiedEmail()) {
+            return $this->back($applicant, 'error', 'This email address is already verified.');
+        }
+
+        if (MailGate::enabled()) {
+            return $this->back($applicant, 'error', 'Email is switched on, so the applicant can verify with the code we send them.');
+        }
+
+        $data = $request->validate(['reason' => ['required', 'string', 'max:500']], [
+            'reason.required' => 'Say how you confirmed the email address, for example "Applicant showed it at the exam office".',
+        ]);
+
+        $applicant->forceFill([
+            'email_verified_at' => now(),
+            'email_otp_hash' => null,
+            'email_otp_expires_at' => null,
+            'email_otp_attempts' => 0,
+        ])->save();
+
+        Audit::record('intern.email_verified_by_staff', 'interns', 'Marked an intern\'s email as verified · '.$applicant->application_number, [
+            'subject_type' => 'applicant',
+            'subject_id' => $applicant->id,
+            'subject_label' => $applicant->application_number,
+            'reason' => $data['reason'],
+            'meta' => ['email' => $applicant->email],
+        ]);
+
+        return $this->back($applicant, 'status', 'Email address marked as verified. The applicant can now complete their application.');
     }
 
     private function decide(Request $request, Applicant $applicant, string $status, string $message): RedirectResponse

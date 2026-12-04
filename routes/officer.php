@@ -1,8 +1,8 @@
 <?php
 
 use App\Http\Controllers\Officer\ApplicantReviewController;
-use App\Http\Controllers\Officer\ExamCategoryController;
 use App\Http\Controllers\Officer\ExamCandidateController;
+use App\Http\Controllers\Officer\ExamCategoryController;
 use App\Http\Controllers\Officer\ExamController;
 use App\Http\Controllers\Officer\ExamPaperController;
 use App\Http\Controllers\Officer\ExamQuestionController;
@@ -81,4 +81,5 @@ Route::prefix('officer')
         Route::post('applicants/{applicant}/approve', [ApplicantReviewController::class, 'approve'])->name('applicants.approve');
         Route::post('applicants/{applicant}/reject', [ApplicantReviewController::class, 'reject'])->name('applicants.reject');
         Route::post('applicants/{applicant}/return', [ApplicantReviewController::class, 'returnForCorrection'])->name('applicants.return');
+        Route::post('applicants/{applicant}/verify-email', [ApplicantReviewController::class, 'verifyEmail'])->name('applicants.verify-email');
     });

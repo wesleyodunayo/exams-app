@@ -103,6 +103,17 @@
         @else
             <p class="text-sm text-slate-600 dark:text-slate-300">Nothing to review. The status is “{{ $applicant->statusLabel() }}”.</p>
         @endif
+
+        @if (! $applicant->hasVerifiedEmail() && ! \App\Support\MailGate::enabled())
+            <form method="POST" action="{{ route('officer.applicants.verify-email', $applicant) }}" class="mt-5 border-t border-slate-200 pt-4 dark:border-slate-700">
+                @csrf
+                <h3 class="text-sm font-semibold">Email not verified</h3>
+                <p class="mt-1 text-sm text-slate-600 dark:text-slate-300">Email is switched off, so this applicant cannot get a code. Confirm <b>{{ $applicant->email }}</b> is theirs, then mark it verified. This is recorded in the audit log.</p>
+                <label for="reason-verify" class="mb-1 mt-3 block text-sm font-semibold">How did you confirm it?</label>
+                <textarea id="reason-verify" name="reason" rows="2" required maxlength="500" placeholder="For example: applicant showed the address at the exam office" class="{{ $input }}"></textarea>
+                <button type="submit" class="mt-2 w-full btn btn-outline">Mark email verified</button>
+            </form>
+        @endif
     </section>
 </div>
 @endsection

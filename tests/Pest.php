@@ -1,5 +1,6 @@
 <?php
 
+use App\Support\Settings;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -47,4 +48,10 @@ expect()->extend('toBeOne', function () {
 function something()
 {
     // ..
+}
+
+/** Switch "Send emails from the system" on or off, as an administrator would in System settings. */
+function mailEnabled(bool $on = true): void
+{
+    app(Settings::class)->save(['mail.enabled' => $on ? 1 : 0], null);
 }

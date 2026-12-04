@@ -73,7 +73,7 @@
                 @unless ($exam->results_released_at)
                     <form method="POST" action="{{ route('results.exams.release', $exam) }}" onsubmit="return confirm('Release these results? Ranks and the shortlist will be saved.')" class="w-full">
                         @csrf
-                        @if ($exam->result_release !== 'hidden')
+                        @if ($exam->result_release !== 'hidden' && \App\Support\MailGate::enabled())
                             <label class="mb-3 flex cursor-pointer items-start gap-2 text-sm">
                                 <input type="checkbox" name="notify" value="1" checked class="mt-0.5 h-5 w-5 shrink-0 accent-blue-700">
                                 <span><b>Email candidates that their results are out.</b><br><span class="{{ $muted }}">The email only says the result is ready and how to open it. It never contains the result.</span></span>
@@ -100,7 +100,9 @@
                         @if ($n['waiting'] > 0){{ $n['waiting'] }} not emailed yet. @endif
                         @if ($n['failed'] === 0 && $n['no_email'] === 0 && $n['waiting'] === 0)Everyone has been told.@endif
                     </p>
-                    @if ($n['failed'] > 0 || $n['waiting'] > 0)
+                    @if (! \App\Support\MailGate::enabled())
+                        <p class="mt-2 text-sm {{ $muted }}">Email is switched off, so candidates cannot be emailed. Give them printed slips, or turn on "Send emails from the system" in System settings once a sending domain is set up.</p>
+                    @elseif ($n['failed'] > 0 || $n['waiting'] > 0)
                         <form method="POST" action="{{ route('results.exams.notify', $exam) }}" class="mt-3">@csrf<button class="btn btn-outline btn-sm">{{ $told === 0 && $n['failed'] === 0 ? 'Email candidates now' : 'Email the ones not yet told' }}</button></form>
                     @endif
                 </div>

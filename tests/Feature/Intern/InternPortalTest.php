@@ -4,12 +4,14 @@ use App\Http\Middleware\CandidateAuth;
 use App\Mail\ApplicantOtpMail;
 use App\Models\Applicant;
 use App\Models\ApplicantDocument;
+use App\Models\AuditLog;
 use App\Models\Exam;
 use App\Models\ExamCategory;
 use App\Models\ExamRegistration;
 use App\Models\ExamSession;
 use App\Models\Intake;
 use App\Models\User;
+use App\Support\Settings;
 use App\Support\SingleDeviceSession;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -17,6 +19,8 @@ use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
 
 uses(RefreshDatabase::class);
+
+beforeEach(fn () => mailEnabled()); // the email code flow; MailSwitchTest covers it switched off
 
 function openIntake(array $overrides = []): Intake
 {
@@ -562,13 +566,13 @@ it('will not submit with fewer documents than the minimum, but will with enough'
 
 it('follows the minimum set in system settings', function () {
     Storage::fake('local');
-    app(\App\Support\Settings::class)->save(['intern.min_documents' => 1], null);
+    app(Settings::class)->save(['intern.min_documents' => 1], null);
     $a = applicant(openIntake());
 
     $this->actingAs($a, 'applicant')->put(route('intern.profile.submit'), profileFields($a, ['passport' => pngFile(), 'documents' => [docRow()]]))->assertRedirect(route('intern.dashboard'));
     expect($a->fresh()->status)->toBe('submitted');
 
-    app(\App\Support\Settings::class)->save(['intern.min_documents' => 4], null);
+    app(Settings::class)->save(['intern.min_documents' => 4], null);
     $b = applicant(openIntake(['name' => 'Second', 'year' => 2028]));
     $this->actingAs($b, 'applicant')->put(route('intern.profile.submit'), profileFields($b, ['passport' => pngFile(), 'documents' => [docRow(), docRow('b.pdf'), docRow('c.pdf')]]))->assertSessionHas('error');
     expect($b->fresh()->status)->toBe('draft');
@@ -649,4 +653,72 @@ it('shows the officer every document, and only an officer can open them', functi
 
     auth()->logout();
     $this->get(route('officer.applicants.documents.file', [$a, $docs[0]]))->assertRedirect(route('login'));
+});
+
+// ---- Email switched off
+
+it('registers an applicant without trying to email while email is switched off', function () {
+    Mail::fake();
+    mailEnabled(false);
+    openIntake();
+
+    $this->post(route('intern.register.store'), [
+        'surname' => 'Okafor', 'first_name' => 'Ada', 'email' => 'ada@example.com', 'phone' => '08012345678',
+        'password' => 'Password123', 'password_confirmation' => 'Password123',
+    ])->assertRedirect(route('intern.verify'));
+
+    $applicant = Applicant::firstOrFail();
+    Mail::assertNothingSent();
+    expect($applicant->email_otp_hash)->toBeNull();
+
+    $this->get(route('intern.verify'))->assertOk()
+        ->assertSee('exam office will confirm')->assertSee($applicant->application_number)
+        ->assertDontSee('Send me a new code');
+});
+
+it('does not send a new code while email is switched off', function () {
+    Mail::fake();
+    mailEnabled(false);
+    $a = applicant(openIntake(), ['email_verified_at' => null]);
+
+    $this->actingAs($a, 'applicant')->post(route('intern.verify.resend'))
+        ->assertRedirect(route('intern.verify'))->assertSessionHas('status', fn ($s) => str_contains($s, 'exam office'));
+
+    Mail::assertNothingSent();
+});
+
+it('lets the exam office mark an email verified while email is off, with a reason that is audited', function () {
+    mailEnabled(false);
+    $a = applicant(openIntake(), ['email_verified_at' => null]);
+    $staff = officer();
+
+    $this->actingAs($staff)->get(route('officer.applicants.show', $a))->assertOk()->assertSee('Mark email verified');
+
+    $this->actingAs($staff)->post(route('officer.applicants.verify-email', $a), ['reason' => ''])->assertSessionHasErrors('reason');
+    expect($a->fresh()->hasVerifiedEmail())->toBeFalse();
+
+    $this->actingAs($staff)->post(route('officer.applicants.verify-email', $a), ['reason' => 'Showed the address at the exam office'])
+        ->assertRedirect(route('officer.applicants.show', $a))->assertSessionHas('status');
+
+    expect($a->fresh()->hasVerifiedEmail())->toBeTrue();
+
+    $log = AuditLog::where('action', 'intern.email_verified_by_staff')->sole();
+    expect($log->actor_id)->toBe($staff->id)
+        ->and($log->reason)->toBe('Showed the address at the exam office')
+        ->and($log->subject_id)->toBe($a->id);
+
+    $this->actingAs($a->fresh(), 'applicant')->get(route('intern.dashboard'))->assertOk();
+});
+
+it('keeps staff verification for super admins and exam officers, and only while email is off', function () {
+    mailEnabled(false);
+    $a = applicant(openIntake(), ['email_verified_at' => null]);
+
+    $this->actingAs(officer('committee'))->post(route('officer.applicants.verify-email', $a), ['reason' => 'Checked'])->assertForbidden();
+    expect($a->fresh()->hasVerifiedEmail())->toBeFalse();
+
+    mailEnabled();
+    $this->actingAs(officer())->get(route('officer.applicants.show', $a))->assertOk()->assertDontSee('Mark email verified');
+    $this->actingAs(officer())->post(route('officer.applicants.verify-email', $a), ['reason' => 'Checked'])->assertSessionHas('error');
+    expect($a->fresh()->hasVerifiedEmail())->toBeFalse();
 });

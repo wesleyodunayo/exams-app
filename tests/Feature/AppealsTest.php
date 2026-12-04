@@ -20,6 +20,7 @@ use App\Models\Intake;
 use App\Models\Question;
 use App\Models\QuestionOption;
 use App\Models\Result;
+use App\Models\Setting;
 use App\Models\StaffCandidate;
 use App\Models\Topic;
 use App\Models\User;
@@ -30,9 +31,12 @@ use App\Services\RankingService;
 use App\Support\Settings;
 use App\Support\SingleDeviceSession;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Mail;
 
 uses(RefreshDatabase::class);
+
+beforeEach(fn () => mailEnabled()); // decisions and corrections are emailed; MailSwitchTest covers it switched off
 
 /*
  * The fixtures here mark real attempts through AttemptService, so rescoring and key corrections are tested
@@ -53,7 +57,7 @@ function rmkStaff(string $role): User
  * An exam that has been sat and released, with candidates who answered as described.
  * $o['answers'] is a list, one entry per candidate, of the option index chosen for each of the four questions.
  *
- * @return array{exam: Exam, section: ExamSection, questions: \Illuminate\Support\Collection, sitting: ExamSession, paper: ExamPaper, registrations: array, results: array}
+ * @return array{exam: Exam, section: ExamSection, questions: Collection, sitting: ExamSession, paper: ExamPaper, registrations: array, results: array}
  */
 function rmkWorld(array $o = []): array
 {
@@ -684,7 +688,7 @@ it('offers the settings to the super admin and keeps them inside their ranges', 
     expect(Settings::int('appeals.window_days'))->toBe(14);
 
     // A value outside the range is ignored in favour of the standard
-    \App\Models\Setting::updateOrCreate(['key' => 'appeals.max_per_exam'], ['value' => '9']);
+    Setting::updateOrCreate(['key' => 'appeals.max_per_exam'], ['value' => '9']);
     app()->forgetInstance(Settings::class);
     expect(Settings::int('appeals.max_per_exam'))->toBe(1);
 });
@@ -748,4 +752,22 @@ it('emails an intern the decision with a link to sign in, not the result', funct
     app(AppealService::class)->decide($appeal, rmkStaff('exam_officer'), 'result_stands', 'Checked everything. The result stands.');
 
     Mail::assertSent(AppealDecidedMail::class, fn ($m) => $m->hasTo('chidi@example.com') && str_contains($m->render(), route('intern.login')));
+});
+
+it('saves a correction and a decision without emailing anyone while email is off', function () {
+    Mail::fake();
+    mailEnabled(false);
+    $w = rmkWorld(['answers' => [[0, 0, 0, 0], [1, 0, 2, 2]]]);
+    $appeal = rmkAskFor($w, 1);
+    $officer = rmkStaff('exam_officer');
+    $b = $w['questions'][0]->options->sortBy('position')->values()[1];
+
+    app(AppealService::class)->startReview($appeal, $officer);
+    app(KeyCorrectionService::class)->apply($w['exam'], $w['questions'][0], [$b->id], 'The bank key for question 1 was wrong.', $appeal, $officer, true);
+
+    $this->actingAs($officer)->post(route('appeals.decide', $appeal), ['outcome' => 'result_corrected', 'decision_note' => 'Question 1 had the wrong key. We corrected it and marked you again.'])
+        ->assertSessionHas('status');
+
+    expect($appeal->fresh()->status)->toBe('decided');
+    Mail::assertNothingSent();
 });

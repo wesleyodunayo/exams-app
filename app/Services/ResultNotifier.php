@@ -6,6 +6,7 @@ use App\Mail\ResultsReleasedMail;
 use App\Models\Exam;
 use App\Models\Result;
 use App\Models\ResultNotification;
+use App\Support\MailGate;
 use Illuminate\Support\Facades\Mail;
 use Throwable;
 
@@ -23,8 +24,9 @@ class ResultNotifier
 
         $stamp = $exam->results_released_at;
 
-        // Nothing to look at yet, or the exam is set to show candidates nothing
-        if (! $stamp || $exam->result_release === 'hidden') {
+        // Email switched off, nothing to look at yet, or the exam is set to show candidates nothing.
+        // Nobody is recorded as told, so a later run once email is on reaches everyone.
+        if (! MailGate::enabled() || ! $stamp || $exam->result_release === 'hidden') {
             return $done;
         }
 

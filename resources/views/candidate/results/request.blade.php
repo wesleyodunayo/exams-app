@@ -30,7 +30,7 @@
 
 <div class="mt-8 space-y-2 border-t border-slate-200 pt-5 text-sm text-slate-600 dark:border-slate-700 dark:text-slate-300">
     <p>Results appear only after the exam office releases them.</p>
-    <p><b>Lost your PIN?</b> Staff can <a href="{{ route('myresults.email') }}" class="font-semibold text-blue-700 hover:underline dark:text-blue-300">get a code by email</a>. Interns can <a href="{{ route('intern.login') }}" class="font-semibold text-blue-700 hover:underline dark:text-blue-300">sign in to their application</a>.</p>
+    <p><b>Lost your PIN?</b> @if (\App\Support\MailGate::enabled())Staff can <a href="{{ route('myresults.email') }}" class="font-semibold text-blue-700 hover:underline dark:text-blue-300">get a code by email</a>.@else Staff should contact the exam office.@endif Interns can <a href="{{ route('intern.login') }}" class="font-semibold text-blue-700 hover:underline dark:text-blue-300">sign in to their application</a>.</p>
 </div>
 
 <script>

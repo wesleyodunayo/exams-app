@@ -22,7 +22,7 @@ Route::prefix('intern')->name('intern.')->group(function () {
 
         Route::get('verify', [VerifyEmailController::class, 'show'])->name('verify');
         Route::post('verify', [VerifyEmailController::class, 'store'])->middleware('throttle:10,1')->name('verify.store');
-        Route::post('verify/resend', [VerifyEmailController::class, 'resend'])->name('verify.resend');
+        Route::post('verify/resend', [VerifyEmailController::class, 'resend'])->middleware('mail.enabled')->name('verify.resend');
 
         Route::middleware(EnsureApplicantVerified::class)->group(function () {
             Route::get('/', [DashboardController::class, 'show'])->name('dashboard');
