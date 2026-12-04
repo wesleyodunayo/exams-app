@@ -96,6 +96,10 @@ return [
             'group' => 'results', 'label' => 'Send emails from the system', 'unit' => '(0 = off, 1 = on)', 'default' => 0, 'min' => 0, 'max' => 1,
             'help' => 'Turn on (1) only once a sending domain is set up. While off (0), emailed codes and email notifications are unavailable.',
         ],
+        'mail.notice_daily_limit' => [
+            'group' => 'results', 'label' => 'Bulk emails per day', 'unit' => 'emails (0 = no limit)', 'default' => 80, 'min' => 0, 'max' => 100000,
+            'help' => '"Results are out" and "result corrected" emails stop for the day once this many emails have gone out (the day starts at midnight UTC). The rest go out when you send again the next day. Codes are never held back. Keep it below your email plan\'s daily allowance (100 on Resend\'s free plan) so codes still get through; 0 on a plan with no daily allowance.',
+        ],
 
         // ---- Interns
         'intern.otp_minutes' => [

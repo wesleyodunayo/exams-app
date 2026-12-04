@@ -102,8 +102,13 @@
                     </p>
                     @if (! \App\Support\MailGate::enabled())
                         <p class="mt-2 text-sm {{ $muted }}">Email is switched off, so candidates cannot be emailed. Give them printed slips, or turn on "Send emails from the system" in System settings once a sending domain is set up.</p>
+                    @elseif (($n['failed'] > 0 || $n['waiting'] > 0) && ! \App\Support\MailBudget::canSendNotice())
+                        <p class="mt-2 text-sm {{ $muted }}" data-mail-limit>Today's limit of {{ \App\Support\MailBudget::noticeLimit() }} bulk emails has been reached, so the rest wait. Come back after {{ \App\Support\MailBudget::resetsAtLabel() }} to email them.</p>
                     @elseif ($n['failed'] > 0 || $n['waiting'] > 0)
                         <form method="POST" action="{{ route('results.exams.notify', $exam) }}" class="mt-3">@csrf<button class="btn btn-outline btn-sm">{{ $told === 0 && $n['failed'] === 0 ? 'Email candidates now' : 'Email the ones not yet told' }}</button></form>
+                        @if (($left = \App\Support\MailBudget::noticesLeftToday()) !== null && $left < $n['failed'] + $n['waiting'])
+                            <p class="mt-2 text-xs {{ $muted }}" data-mail-limit>Up to {{ $left }} can be emailed today because of the daily email limit. Press the button again tomorrow for the rest.</p>
+                        @endif
                     @endif
                 </div>
             @endif

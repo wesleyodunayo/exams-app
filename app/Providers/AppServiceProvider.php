@@ -1,12 +1,18 @@
-<?php declare(strict_types=1);
+<?php
+
+declare(strict_types=1);
 
 namespace App\Providers;
 
 use App\Support\Audit;
+use App\Support\MailBudget;
+use App\Support\Settings;
 use Illuminate\Auth\Events\Failed;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Auth\Events\Logout;
+use Illuminate\Mail\Events\MessageSent;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\URL;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -17,7 +23,7 @@ class AppServiceProvider extends ServiceProvider
     public function register(): void
     {
         // One reader of the system settings per request
-        $this->app->singleton(\App\Support\Settings::class);
+        $this->app->singleton(Settings::class);
     }
 
     /**
@@ -49,8 +55,11 @@ class AppServiceProvider extends ServiceProvider
             }
         });
 
+        // Every email that goes out counts towards today's total, for the "Bulk emails per day" limit
+        Event::listen(MessageSent::class, fn () => MailBudget::countOne());
+
         if (app()->environment('production')) {
-    \Illuminate\Support\Facades\URL::forceScheme('https');
-}
+            URL::forceScheme('https');
+        }
     }
 }

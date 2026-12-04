@@ -6,6 +6,7 @@ use App\Mail\ResultsReleasedMail;
 use App\Models\Exam;
 use App\Models\Result;
 use App\Models\ResultNotification;
+use App\Support\MailBudget;
 use App\Support\MailGate;
 use Illuminate\Support\Facades\Mail;
 use Throwable;
@@ -17,10 +18,15 @@ use Throwable;
  */
 class ResultNotifier
 {
-    /** @return array{sent: int, failed: int, no_email: int} what this run did */
+    /**
+     * Stops for the day when the "Bulk emails per day" limit is reached. Whoever is left is not
+     * recorded, so they stay waiting and the next run (the next day) carries on with them.
+     *
+     * @return array{sent: int, failed: int, no_email: int, held: bool} what this run did; held = stopped by the daily limit
+     */
     public function notify(Exam $exam): array
     {
-        $done = ['sent' => 0, 'failed' => 0, 'no_email' => 0];
+        $done = ['sent' => 0, 'failed' => 0, 'no_email' => 0, 'held' => false];
 
         $stamp = $exam->results_released_at;
 
@@ -54,6 +60,12 @@ class ResultNotifier
                 $done['no_email']++;
 
                 return;
+            }
+
+            if (! MailBudget::canSendNotice()) {
+                $done['held'] = true;
+
+                return false; // stop here; the rest wait for tomorrow
             }
 
             [$url, $howTo] = $registration->candidate_type === 'applicant'

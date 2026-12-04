@@ -11,6 +11,7 @@ use App\Models\ExamPaperQuestion;
 use App\Models\Question;
 use App\Models\User;
 use App\Support\Audit;
+use App\Support\MailBudget;
 use App\Support\MailGate;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -82,7 +83,7 @@ class KeyCorrectionService
     /**
      * Save the correction and everything it changes.
      *
-     * @return array{correction: AnswerKeyCorrection, summary: array}
+     * @return array{correction: AnswerKeyCorrection, summary: array, held_by_limit: int}
      */
     public function apply(Exam $exam, Question $question, array $newOptionIds, string $reason, ?Appeal $appeal, User $by, bool $notify = false): array
     {
@@ -113,9 +114,7 @@ class KeyCorrectionService
             ],
         ]);
 
-        if ($notify) {
-            $this->tell($exam, $summary['changed']);
-        }
+        $done['held_by_limit'] = $notify ? $this->tell($exam, $summary['changed']) : 0;
 
         return $done;
     }
@@ -178,18 +177,31 @@ class KeyCorrectionService
         ];
     }
 
-    /** Email the people whose result changed. Only when results are out and the exam shows candidates something. */
-    private function tell(Exam $exam, Collection $changed): void
+    /**
+     * Email the people whose result changed. Only when results are out and the exam shows candidates something.
+     * Stops at the "Bulk emails per day" limit; the rest see the change next time they look.
+     *
+     * @return int how many were not emailed because of the daily limit
+     */
+    private function tell(Exam $exam, Collection $changed): int
     {
         if (! MailGate::enabled() || ! $exam->results_released_at || $exam->result_release === 'hidden') {
-            return;
+            return 0;
         }
+
+        $held = 0;
 
         foreach ($changed as $row) {
             $registration = $row['registration'];
             $candidate = $registration->candidate;
 
             if (! $candidate || blank($candidate->email)) {
+                continue;
+            }
+
+            if (! MailBudget::canSendNotice()) {
+                $held++;
+
                 continue;
             }
 
@@ -203,5 +215,7 @@ class KeyCorrectionService
                 report($e);
             }
         }
+
+        return $held;
     }
 }

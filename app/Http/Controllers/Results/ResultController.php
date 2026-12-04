@@ -21,6 +21,7 @@ use App\Services\RankingService;
 use App\Services\ResultNotifier;
 use App\Services\TabAwayService;
 use App\Support\Audit;
+use App\Support\MailBudget;
 use App\Support\MailGate;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -244,9 +245,14 @@ class ResultController extends Controller
         });
 
         if ($notify && $mailOn) {
+            $left = MailBudget::noticesLeftToday();
             $this->emailCandidates($exam);
 
-            return $this->back($exam, 'status', 'Results released. Ranks and the shortlist are saved. Emails to candidates are going out now.');
+            return $this->back($exam, 'status', 'Results released. Ranks and the shortlist are saved. '.match (true) {
+                $left === null => 'Emails to candidates are going out now.',
+                $left === 0 => 'Today\'s bulk email limit has been reached, so candidates will be emailed when you press "Email candidates now" after '.MailBudget::resetsAtLabel().'.',
+                default => "Emails to candidates are going out now, up to {$left} today. Anyone left over can be emailed tomorrow from this page.",
+            });
         }
 
         if ($notify) {
@@ -267,9 +273,16 @@ class ResultController extends Controller
             return $this->back($exam, 'error', 'This exam is set to show candidates nothing, so there is nothing to tell them.');
         }
 
+        if (! MailBudget::canSendNotice()) {
+            return $this->back($exam, 'error', 'Today\'s limit of '.MailBudget::noticeLimit().' bulk emails has been reached. Try again after '.MailBudget::resetsAtLabel().'.');
+        }
+
         $this->emailCandidates($exam);
 
-        return $this->back($exam, 'status', 'Emails are going out to candidates who have not been told yet.');
+        $left = MailBudget::noticesLeftToday();
+
+        return $this->back($exam, 'status', 'Emails are going out to candidates who have not been told yet'
+            .($left === null ? '.' : ", up to {$left} more today. Anyone left over can be emailed tomorrow."));
     }
 
     /** Runs after the page has been sent, so the officer is not left waiting on the mail server. */

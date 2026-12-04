@@ -28,11 +28,13 @@ use App\Services\AppealService;
 use App\Services\AttemptService;
 use App\Services\KeyCorrectionService;
 use App\Services\RankingService;
+use App\Support\MailBudget;
 use App\Support\Settings;
 use App\Support\SingleDeviceSession;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 
 uses(RefreshDatabase::class);
@@ -646,6 +648,20 @@ it('walks through choosing, previewing and confirming a key correction on screen
 
     // The attempt review now shows the corrected key
     $this->actingAs($officer)->get(route('results.attempts.show', $w['results'][1]->attempt_id))->assertOk()->assertSee('key corrected');
+});
+
+it('stops correction emails at the daily limit and tells the officer how many were not emailed', function () {
+    $w = rmkWorld(['answers' => [[0, 0, 0, 0], [1, 0, 2, 2]]]);
+    $officer = rmkStaff('exam_officer');
+    $b = $w['questions'][0]->options->sortBy('position')->values()[1];
+    app(Settings::class)->save(['mail.notice_daily_limit' => 80], null);
+    DB::table('mail_daily_counts')->insert(['day' => MailBudget::today(), 'sent' => 79, 'created_at' => now(), 'updated_at' => now()]);
+
+    $this->actingAs($officer)->post(route('results.exams.keycorrection.apply', $w['exam']), [
+        'question_id' => $w['questions'][0]->id, 'correct' => [$b->id], 'reason' => 'The bank key for question 1 was wrong.', 'notify' => 1,
+    ])->assertSessionHas('status', fn ($s) => str_contains($s, '2 result(s) changed') && str_contains($s, '1 candidate(s) were not emailed'));
+
+    expect(MailBudget::sentToday())->toBe(80);
 });
 
 it('sends a key correction made for a request back to that request', function () {

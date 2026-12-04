@@ -66,6 +66,10 @@ class KeyCorrectionController extends Controller
         $n = $done['summary']['changed']->count();
         $message = "Answer key corrected. {$done['summary']['attempts']} attempt(s) were marked again and {$n} result(s) changed.";
 
+        if ($done['held_by_limit'] > 0) {
+            $message .= " {$done['held_by_limit']} candidate(s) were not emailed because today's bulk email limit was reached. They will see the change the next time they look at their result.";
+        }
+
         return $appeal
             ? redirect()->route('appeals.show', $appeal)->with('status', $message)
             : redirect()->route('results.exams.show', $exam)->with('status', $message);
