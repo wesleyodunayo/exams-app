@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Http\Middleware\EnsureMailEnabled;
 use App\Http\Middleware\EnsureSingleDeviceSession;
 use App\Http\Middleware\RecordStaffActivity;
 use Illuminate\Foundation\Application;
@@ -19,6 +20,9 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->web(append: [
             EnsureSingleDeviceSession::class,
             RecordStaffActivity::class,
+        ]);
+        $middleware->alias([
+            'mail.enabled' => EnsureMailEnabled::class,
         ]);
         $middleware->redirectGuestsTo(fn (Request $request) => $request->is('intern', 'intern/*') ? route('intern.login') : route('login'));
         $middleware->trustProxies(at: '*');

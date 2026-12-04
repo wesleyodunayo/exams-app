@@ -14,6 +14,7 @@ use App\Models\Intake;
 use App\Models\Result;
 use App\Models\ResultNotification;
 use App\Models\SectionResult;
+use App\Models\Setting;
 use App\Models\StaffCandidate;
 use App\Models\User;
 use App\Services\ResultNotifier;
@@ -21,6 +22,29 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Mail;
 
 uses(RefreshDatabase::class);
+
+beforeEach(function () {
+    Setting::updateOrCreate(
+        ['key' => 'mail.enabled'],
+        ['value' => '1'],
+    );
+});
+
+it('blocks result notifications when email is disabled', function () {
+    Mail::fake();
+    Setting::updateOrCreate(
+        ['key' => 'mail.enabled'],
+        ['value' => '0'],
+    );
+    ['exam' => $exam] = markedExam();
+
+    $this->actingAs(examOfficer())
+        ->post(route('results.exams.notify', $exam))
+        ->assertRedirect()
+        ->assertSessionHas('status');
+
+    Mail::assertNothingSent();
+});
 
 /** An exam that has been marked but not released, with candidates who do and do not have an email. */
 function markedExam(string $mode = 'full_breakdown'): array
