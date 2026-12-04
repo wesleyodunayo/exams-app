@@ -23,6 +23,7 @@ use App\Services\AttemptService;
 use App\Services\TimeGrantService;
 use App\Support\Settings;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Auth;
 
 uses(RefreshDatabase::class);
 
@@ -338,6 +339,7 @@ it('will not reopen a finished exam once results are released', function () {
 // ---------------------------------------------------------------------------------------------------------------
 
 it('stops every clock while a sitting is paused, and hands back exactly the time left when it resumes', function () {
+    $this->freezeTime();   // the clock only moves when the test moves it, so "30 seconds left" is exact
     $w = tgSitting(4);
     $cand = tgCandidate($w);
     $officer = tgUser();
@@ -483,7 +485,7 @@ it('lets invigilators, exam officers and the super admin act, and keeps everyone
         $this->actingAs($user)->post(route('invigilator.sittings.give-back', $w['sitting']), ['seconds' => 60, 'reason' => 'Should not work'])->assertForbidden();
     }
 
-    auth()->logout();
+    Auth::logout();
     $this->post(route('invigilator.sittings.pause', $w['sitting']), ['reason' => 'Anonymous'])->assertRedirect(route('login'));
     expect($w['sitting']->fresh()->isPaused())->toBeFalse();
 });
@@ -557,4 +559,3 @@ it('shows each message once, not twice', function () {
     $page = $this->actingAs($officer)->followingRedirects()->post(route('invigilator.time.store', $cand['registration']), ['seconds' => 60, 'reason' => 'Fault']);
     expect(substr_count($page->getContent(), 'now has 60 seconds'))->toBe(1);
 });
-
