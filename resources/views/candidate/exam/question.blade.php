@@ -1,32 +1,22 @@
 @extends('layouts.app')
 
-@section('title', 'Question '.$number)
+@section('title', $title)
 
 @section('body')
+{{--
+    The exam page. It stays loaded for the whole exam: each section start and each question is
+    swapped into #exam-screen without a reload, so full screen and the tab tracking carry on
+    across questions. The server still decides what is current; the page only asks it.
+--}}
 <div id="exam" class="mx-auto max-w-3xl px-4 pb-10 pt-6 sm:px-6"
      data-csrf="{{ csrf_token() }}"
-     data-question="{{ $aq->id }}"
-     data-remaining-ms="{{ $remainingMs }}"
-     data-total-ms="{{ $aq->seconds_allowed * 1000 }}"
+     data-take-url="{{ route('candidate.exam.take') }}"
      data-save-url="{{ route('candidate.exam.answer') }}"
      data-event-url="{{ route('candidate.exam.event') }}"
      data-state-url="{{ route('candidate.exam.state') }}"
      data-warn-seconds="{{ \App\Support\Settings::int('exam.warn_seconds') }}"
      data-critical-seconds="{{ min(\App\Support\Settings::int('exam.critical_seconds'), \App\Support\Settings::int('exam.warn_seconds') - 1) }}"
      data-tab-grace-ms="{{ \App\Support\Settings::int('exam.tab_grace_seconds') * 1000 }}">
-
-    <div class="drip" aria-hidden="true"><div id="bar" data-level="ok"></div></div>
-
-    <header class="mb-5 flex items-end justify-between gap-4">
-        <div class="min-w-0">
-            <p class="truncate text-sm font-semibold text-slate-600 dark:text-slate-300">{{ $section->title }}</p>
-            <p class="font-display text-3xl font-bold leading-none tracking-tight sm:text-4xl">Question {{ $number }} <span class="text-xl font-semibold text-slate-400 sm:text-2xl">of {{ $total }}</span></p>
-        </div>
-        <div class="shrink-0 text-right">
-            <div id="timer" class="clock text-4xl sm:text-5xl" data-level="ok" aria-live="off">0:00</div>
-            <p id="timer-note" class="mt-1 hidden text-xs font-semibold text-slate-600 dark:text-slate-300">Time is almost up</p>
-        </div>
-    </header>
 
     <div id="fullscreen-cover" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/90 p-6" role="dialog" aria-modal="true" aria-labelledby="fullscreen-title">
         <div class="panel max-w-md p-6 text-center">
@@ -38,119 +28,178 @@
 
     <div id="away-warning" class="mb-4 hidden rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-900 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-200" role="alert"></div>
 
-    <form id="answer-form" method="POST" action="{{ route('candidate.exam.next') }}" class="panel p-5 sm:p-7">
-        @csrf
-        <input type="hidden" name="question" value="{{ $aq->id }}">
-
-        <p class="exam-no-copy font-display whitespace-pre-line text-xl font-semibold leading-snug sm:text-2xl">
-    {{ $question->stem }}
-    </p>
-        <p class="mt-2.5 text-sm text-slate-600 dark:text-slate-300">{{ $multi ? 'Choose every answer that is correct.' : 'Choose one answer.' }}</p>
-
-        <div class="mt-5 space-y-2.5" role="{{ $multi ? 'group' : 'radiogroup' }}">
-            @foreach ($options as $option)
-                <label class="choice {{ $multi ? 'choice-multi' : '' }}">
-                    <input type="{{ $multi ? 'checkbox' : 'radio' }}" name="selected[]" value="{{ $option->id }}" @checked(in_array($option->id, $selected, true)) class="sr-only">
-                    <span class="choice-bubble" aria-hidden="true">{{ chr(65 + $loop->index) }}</span>
-                    <span class="exam-copy pt-1 text-base leading-snug sm:text-lg">{{ $option->body }}</span>
-                </label>
-            @endforeach
-        </div>
-
-        <div class="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-5 dark:border-slate-700">
-            <span id="save-status" class="text-sm text-slate-600 dark:text-slate-300" aria-live="polite">&nbsp;</span>
-            <button type="submit" id="next-btn" class="btn btn-primary px-8 py-3 text-lg">{{ $isLast ? 'Finish exam' : 'Next question' }}</button>
-        </div>
-    </form>
-
-    <p class="mt-4 text-center text-xs text-slate-500 dark:text-slate-400">You cannot go back to earlier questions. Your answer is saved as you choose it.</p>
+    <div id="exam-screen">@include('candidate.exam.partials.'.$screen, $data)</div>
 </div>
 
 <script>
 (() => {
     const root = document.getElementById('exam');
-    const csrf = root.dataset.csrf, qid = +root.dataset.question, totalMs = +root.dataset.totalMs;
-    const form = document.getElementById('answer-form'), status = document.getElementById('save-status');
-    const timer = document.getElementById('timer'), bar = document.getElementById('bar'), note = document.getElementById('timer-note');
-    const isLast = @json($isLast);
-    const end = performance.now() + (+root.dataset.remainingMs);
-    let timeUp = false;
+    const csrf = root.dataset.csrf;
+    const screenBox = document.getElementById('exam-screen');
+    const titleSuffix = ' · ExamSphere';
     const WARN_S = Number(root.dataset.warnSeconds) || 10;          // the clock turns amber ...
     const CRITICAL_S = Number(root.dataset.criticalSeconds) || 5;   // ... then red (both set under System settings)
-    let leaving = false;   // true while this page is being replaced by the next question (or reloaded)
+
+    let leaving = false;   // true while the browser is really leaving this page (sign-out, pause screen, finished, reload)
+    let busy = false;      // true while the next screen is on its way
     let dialogAt = 0;      // browsers leave full screen to show a confirm box; that is not the candidate leaving
     const ask = (message) => { dialogAt = Date.now(); return confirm(message); };
 
+    // The question on screen. Empty on a section start.
+    let q = null;
+    let timeUp = false;
+
+    // ---- Moving between screens without a reload ----
+
+    // Go somewhere the exam page cannot show itself: the pause screen, the end, or a sign-in page
+    function navigate(url) { leaving = true; location.assign(url); }
+
+    // Ask the server for the current screen, or send a form and get the screen that follows
+    async function fetchScreen(url, form = null) {
+        busy = true;
+        try {
+            const r = await fetch(url, {
+                method: form ? 'POST' : 'GET',
+                body: form ? new FormData(form) : undefined,
+                headers: { 'Accept': 'application/json', 'X-Exam-Screen': '1', 'X-CSRF-TOKEN': csrf },
+            });
+            const data = r.ok && (r.headers.get('Content-Type') || '').includes('json') ? await r.json() : null;
+            if (!data) { navigate(root.dataset.takeUrl); return false; }   // signed out, or something unexpected: let the server decide
+            if (data.redirect) { navigate(data.redirect); return true; }
+            show(data);
+            return true;
+        } catch (e) {
+            return false;   // offline: the caller says so and the candidate can try again
+        } finally {
+            busy = false;
+        }
+    }
+
+    function show(data) {
+        screenBox.innerHTML = data.html;
+        document.getElementById('away-warning').classList.add('hidden');
+        start();
+        window.scrollTo(0, 0);
+        document.getElementById('screen-heading')?.focus({ preventScroll: true });
+    }
+
+    // Wire up whatever screen is now in the box
+    function start() {
+        const el = screenBox.firstElementChild;
+        document.title = el.dataset.title + titleSuffix;
+        timeUp = false;
+        q = null;
+
+        if (el.dataset.screen === 'intro') {
+            const begin = document.getElementById('begin-form');
+            begin.addEventListener('submit', async e => {
+                e.preventDefault();
+                begin.querySelector('button').disabled = true;
+                if (!await fetchScreen(begin.action, begin)) { begin.querySelector('button').disabled = false; }
+            });
+            return;
+        }
+
+        q = {
+            id: +el.dataset.question,
+            totalMs: +el.dataset.totalMs,
+            end: performance.now() + (+el.dataset.remainingMs),
+            isLast: el.dataset.isLast === '1',
+            form: document.getElementById('answer-form'),
+            status: document.getElementById('save-status'),
+            timer: document.getElementById('timer'),
+            bar: document.getElementById('bar'),
+            note: document.getElementById('timer-note'),
+        };
+        q.form.addEventListener('change', save);
+        q.form.addEventListener('submit', next);
+        saving = Promise.resolve();
+        tick();
+    }
+
     // ---- Timer (the server holds the real deadline; this only displays it) ----
     function tick() {
-        const ms = Math.max(0, end - performance.now());
+        if (!q) return;
+        const ms = Math.max(0, q.end - performance.now());
         const s = Math.ceil(ms / 1000);
-        timer.textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
-        bar.style.width = Math.min(100, ms / totalMs * 100) + '%';
+        q.timer.textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+        q.bar.style.width = Math.min(100, ms / q.totalMs * 100) + '%';
 
         const level = s <= CRITICAL_S ? 'bad' : s <= WARN_S ? 'warn' : 'ok';
-        timer.dataset.level = level;
-        bar.dataset.level = level;
-        note.classList.toggle('hidden', level === 'ok' || timeUp);
+        q.timer.dataset.level = level;
+        q.bar.dataset.level = level;
+        q.note.classList.toggle('hidden', level === 'ok' || timeUp);
 
         if (ms <= 0 && !timeUp) {
             timeUp = true;
-            timer.textContent = 'Time up';
-            form.querySelectorAll('input').forEach(i => i.disabled = true);
-            status.textContent = 'Time is up. Moving to the next question…';
-            leaving = true;
-            setTimeout(() => location.reload(), 900);   // the server closes the question and serves the next one
+            q.timer.textContent = 'Time up';
+            q.form.querySelectorAll('input, button').forEach(i => i.disabled = true);
+            q.status.textContent = 'Time is up. Moving to the next question…';
+            // The server closes the question and serves the next one
+            setTimeout(async () => { if (!await fetchScreen(root.dataset.takeUrl)) navigate(root.dataset.takeUrl); }, 900);
         }
     }
-    setInterval(tick, 200); tick();
+    setInterval(tick, 200);
 
-    // ---- Heartbeat, and paused by the invigilator: stop the clock on screen as soon as the server says so ----
+    // ---- Heartbeat, and paused by the invigilator: show the pause screen as soon as the server says so ----
     // It only says whether the page counts as seen. The server keeps the times.
     async function heartbeat() {
-        if (leaving || timeUp) return;
+        if (leaving) return;
         try {
             const r = await fetch(root.dataset.stateUrl + '?visible=' + (reported ? 0 : 1), { headers: { 'Accept': 'application/json' } });
-            if (r.ok && (await r.json()).paused) { leaving = true; location.reload(); }
+            if (r.ok && (await r.json()).paused) navigate(root.dataset.takeUrl);
         } catch (e) { /* offline: the server clock still decides */ }
     }
 
     // ---- Autosave ----
     let saving = Promise.resolve();
-    function selected() { return [...form.querySelectorAll('input[name="selected[]"]:checked')].map(i => +i.value); }
+    function selected() { return [...q.form.querySelectorAll('input[name="selected[]"]:checked')].map(i => +i.value); }
 
     function save() {
+        const current = q;
         saving = saving.then(async () => {
-            status.textContent = 'Saving…';
+            if (q !== current) return;
+            current.status.textContent = 'Saving…';
             try {
                 const r = await fetch(root.dataset.saveUrl, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': csrf },
-                    body: JSON.stringify({ question: qid, selected: selected() }),
+                    body: JSON.stringify({ question: current.id, selected: selected() }),
                 });
-                if (r.status === 409) { leaving = true; location.reload(); return; }
+                if (r.status === 409) { if (q === current && !busy) await fetchScreen(root.dataset.takeUrl); return; }
                 if (!r.ok) throw new Error('save failed');
-                status.textContent = 'Saved ✓';
+                current.status.textContent = 'Saved ✓';
             } catch (e) {
-                status.textContent = 'Not saved. Check your connection. Your choice will be sent when you press Next.';
+                current.status.textContent = 'Not saved. Check your connection. Your choice will be sent when you press Next.';
             }
         });
     }
-    form.addEventListener('change', save);
 
     // ---- Next / Finish ----
-    form.addEventListener('submit', e => {
+    async function next(e) {
+        e.preventDefault();
+        if (busy) return;
+        const current = q;
+
         if (!timeUp) {
-            if (!selected().length && !ask('You have not chosen an answer. Move on without one?')) { e.preventDefault(); return; }
-            if (isLast && !ask('This is the last question. Finish and submit the exam?')) { e.preventDefault(); return; }
+            if (!selected().length && !ask('You have not chosen an answer. Move on without one?')) return;
+            if (current.isLast && !ask('This is the last question. Finish and submit the exam?')) return;
         }
-        leaving = true;
-        document.getElementById('next-btn').disabled = true;
-    });
+
+        const button = document.getElementById('next-btn');
+        button.disabled = true;
+        current.status.textContent = 'Sending…';
+        await saving;   // let a save already on its way land first
+
+        if (q === current && !await fetchScreen(current.form.action, current.form)) {
+            button.disabled = false;
+            current.status.textContent = 'Not sent. Check your connection and press the button again.';
+        }
+    }
 
     // ---- Integrity events (always recorded; cost marks only if the tab-away penalty is switched on) ----
-    // A browser also reports the page as "hidden" while it is being replaced, which happens on every
-    // question change. That is not the candidate leaving. So an absence is reported only when this page
-    // is still here and still hidden a moment later, and never while it is being replaced.
+    // The exam page is never replaced between questions, so a "hidden" page is the candidate leaving,
+    // unless the browser is really leaving it (leaving = true). A glance shorter than the grace is not reported.
     // The page never says how long an absence lasted: the server times it from these reports.
     function send(type) {
         return fetch(root.dataset.eventUrl, {
@@ -198,8 +247,8 @@
     });
 
     // ---- Full screen (recorded for review only; it never costs marks) ----
-    // Browsers allow full screen only in answer to a click or key press, and end it whenever the page
-    // changes, which happens on every question. So it starts again on the first click or key press here.
+    // Browsers allow full screen only in answer to a click or key press, so it starts with the first one
+    // (usually "Begin section") and then lasts across questions, since the page is no longer replaced.
     // Leaving it on purpose (Esc) is recorded and the question is covered until the candidate goes back.
     // Where full screen is not available (for example on an iPhone) none of this runs.
     if (document.fullscreenEnabled) {
@@ -207,9 +256,8 @@
         const showCover = (on) => { cover.classList.toggle('hidden', !on); cover.classList.toggle('flex', on); };
         let wasFull = false;
 
-        const enter = (e) => {
-            if (document.fullscreenElement || leaving || timeUp) return Promise.resolve();
-            if (e?.target?.closest?.('#next-btn')) return Promise.resolve();   // the page is about to change anyway
+        const enter = () => {
+            if (document.fullscreenElement || leaving) return Promise.resolve();
             return document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => {});
         };
 
@@ -223,7 +271,7 @@
                 showCover(false);
             } else if (Date.now() - dialogAt < 2000) {
                 wasFull = false;                                // a confirm box took it; the next click restores it
-            } else if (wasFull && !leaving && !timeUp) {
+            } else if (wasFull && !leaving) {
                 wasFull = false;
                 send('fullscreen_exit');
                 showCover(true);
@@ -233,10 +281,11 @@
         // If the browser will not go back to full screen, let the candidate carry on rather than lose time
         document.getElementById('fullscreen-return').addEventListener('click', e => {
             e.stopPropagation();
-            enter(e).then(() => { if (!document.fullscreenElement) showCover(false); });
+            enter().then(() => { if (!document.fullscreenElement) showCover(false); });
         });
     }
 
+    start();
     heartbeat();
     setInterval(heartbeat, 5000);
 })();

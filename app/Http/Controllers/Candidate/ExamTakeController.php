@@ -18,20 +18,27 @@ class ExamTakeController extends Controller
 {
     public function __construct(private AttemptService $attempts, private TabAwayService $tabAway) {}
 
-    /** Shows the section introduction or the current question. The server decides what is current. */
-    public function show(Request $request): View|RedirectResponse
+    /**
+     * Shows the section introduction or the current question. The server decides what is current.
+     *
+     * A normal visit gets the whole exam page. The exam page itself asks with an X-Exam-Screen
+     * header and gets only the next screen as JSON, so it can swap it in without a reload.
+     * Anything the exam page cannot show (the pause screen, the end, signing in) comes back
+     * as { redirect } for the browser to open properly.
+     */
+    public function show(Request $request): View|RedirectResponse|JsonResponse
     {
         $registration = $request->attributes->get('registration');
         $attempt = $this->attempts->activeAttempt($registration);
 
         if (! $attempt) {
-            return Attempt::where('exam_registration_id', $registration->id)->where('status', 'submitted')->exists()
+            return $this->leaveTo($request, Attempt::where('exam_registration_id', $registration->id)->where('status', 'submitted')->exists()
                 ? redirect()->route('candidate.exam.finished')
-                : redirect()->route('candidate.dashboard');
+                : redirect()->route('candidate.dashboard'));
         }
 
         if ($moved = $this->signedInElsewhere($request, $attempt)) {
-            return $moved;
+            return $this->leaveTo($request, $moved);
         }
 
         $attempt->update(['last_seen_at' => now()]);
@@ -39,13 +46,15 @@ class ExamTakeController extends Controller
         if ($this->attempts->isPaused($attempt)) {
             $this->tabAway->pause($attempt); // waiting out a pause is not a gap
 
-            return view('candidate.exam.paused');
+            return $this->wantsScreen($request)
+                ? response()->json(['redirect' => route('candidate.exam.take')])
+                : view('candidate.exam.paused');
         }
 
         $aq = $this->attempts->current($attempt);
 
         if (! $aq) {
-            return redirect()->route('candidate.exam.finished');
+            return $this->leaveTo($request, redirect()->route('candidate.exam.finished'));
         }
 
         $aq->load('paperQuestion.question', 'section');
@@ -55,9 +64,7 @@ class ExamTakeController extends Controller
 
         // The first question of each section waits for the candidate to start the section
         if ($isFirstInSection && ! $aq->served_at) {
-            $this->tabAway->pause($attempt); // this page has no heartbeat, so reading it is not a gap
-
-            return view('candidate.exam.intro', [
+            return $this->screen($request, 'intro', $aq->section->title, [
                 'section' => $aq->section,
                 'secondsEach' => $aq->seconds_allowed,
                 'count' => AttemptQuestion::where('attempt_id', $attempt->id)->where('exam_section_id', $aq->exam_section_id)->count(),
@@ -74,7 +81,7 @@ class ExamTakeController extends Controller
         $question = $aq->paperQuestion->question;
         $options = QuestionOption::whereIn('id', $aq->option_order)->get()->keyBy('id');
 
-        return view('candidate.exam.question', [
+        return $this->screen($request, 'question', 'Question '.$aq->position, [
             'aq' => $aq,
             'question' => $question,
             'options' => collect($aq->option_order)->map(fn ($id) => $options[$id] ?? null)->filter()->values(),
@@ -89,18 +96,22 @@ class ExamTakeController extends Controller
     }
 
     /** The candidate starts a section: the clock on its first question starts now. */
-    public function beginSection(Request $request): RedirectResponse
+    public function beginSection(Request $request): View|RedirectResponse|JsonResponse
     {
         $attempt = $this->attempts->activeAttempt($request->attributes->get('registration'));
 
-        if ($attempt && ! ($moved = $this->signedInElsewhere($request, $attempt)) && ! $this->attempts->isPaused($attempt)) {
+        if ($attempt && ($moved = $this->signedInElsewhere($request, $attempt))) {
+            return $this->leaveTo($request, $moved);
+        }
+
+        if ($attempt && ! $this->attempts->isPaused($attempt)) {
             $aq = $this->attempts->current($attempt);
             if ($aq && ! $aq->served_at) {
                 $this->attempts->serve($aq);
             }
         }
 
-        return $moved ?? redirect()->route('candidate.exam.take');
+        return $this->afterAction($request);
     }
 
     /** Autosave. Called every time the candidate changes their selection. */
@@ -136,20 +147,20 @@ class ExamTakeController extends Controller
     }
 
     /** Lock the current question and move on. The final selection is sent along as a fallback for a failed autosave. */
-    public function next(Request $request): RedirectResponse
+    public function next(Request $request): View|RedirectResponse|JsonResponse
     {
         $attempt = $this->attempts->activeAttempt($request->attributes->get('registration'));
 
         if (! $attempt) {
-            return redirect()->route('candidate.exam.take');
+            return $this->afterAction($request);
         }
         if ($moved = $this->signedInElsewhere($request, $attempt)) {
-            return $moved;
+            return $this->leaveTo($request, $moved);
         }
 
         // Paused: the question stays open and the waiting screen is shown
         if ($this->attempts->isPaused($attempt)) {
-            return redirect()->route('candidate.exam.take');
+            return $this->afterAction($request);
         }
 
         $aq = $attempt->questions()->where('status', 'pending')->first();
@@ -163,7 +174,7 @@ class ExamTakeController extends Controller
             }
         }
 
-        return redirect()->route('candidate.exam.take');
+        return $this->afterAction($request);
     }
 
     /**
@@ -216,6 +227,43 @@ class ExamTakeController extends Controller
     }
 
     // ---- Helpers ----
+
+    /** The exam page is asking for the next screen only, to swap in without a reload. */
+    private function wantsScreen(Request $request): bool
+    {
+        return $request->header('X-Exam-Screen') === '1';
+    }
+
+    /**
+     * One screen of the exam: the whole page for a normal visit, or just the screen for the exam page.
+     *
+     * @param  'intro'|'question'  $screen
+     * @param  array<string, mixed>  $data
+     */
+    private function screen(Request $request, string $screen, string $title, array $data): View|JsonResponse
+    {
+        if ($this->wantsScreen($request)) {
+            return response()->json([
+                'screen' => $screen,
+                'title' => $title,
+                'html' => view('candidate.exam.partials.'.$screen, $data)->render(),
+            ]);
+        }
+
+        return view('candidate.exam.question', ['screen' => $screen, 'title' => $title, 'data' => $data]);
+    }
+
+    /** Somewhere the exam page cannot show itself. A message flashed on the redirect is kept for that page. */
+    private function leaveTo(Request $request, RedirectResponse $redirect): RedirectResponse|JsonResponse
+    {
+        return $this->wantsScreen($request) ? response()->json(['redirect' => $redirect->getTargetUrl()]) : $redirect;
+    }
+
+    /** After an action, the exam page gets the screen that follows straight away; a normal form goes back to the page. */
+    private function afterAction(Request $request): View|RedirectResponse|JsonResponse
+    {
+        return $this->wantsScreen($request) ? $this->show($request) : redirect()->route('candidate.exam.take');
+    }
 
     /** Keep only options that belong to this question, and only one for single-answer questions. */
     private function selection(AttemptQuestion $aq, array $ids): array
