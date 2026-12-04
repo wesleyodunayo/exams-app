@@ -10,6 +10,36 @@
 @section('content')
 <x-page-head title="Check-in" subtitle="Sittings happening today and in the coming week. Open one to check candidates in, admit them and unlock accounts." />
 
+@if ($today->isNotEmpty())
+    @php
+        $notReady = $today->reject(fn ($s) => $s->paper?->isFrozen());
+    @endphp
+    <details class="panel mb-8" open data-exam-day-checklist>
+        <summary class="cursor-pointer font-display text-lg font-bold">Before candidates arrive</summary>
+        <p class="mt-1 text-sm {{ $muted }}">Go through this for every sitting today. The ticks are only for you and are not saved.</p>
+        <ul class="mt-3 space-y-2.5 text-sm">
+            <li><label class="flex gap-2.5"><input type="checkbox" class="mt-0.5 shrink-0">
+                <span><b>Open this page at least 30 minutes before the start.</b> On the free server the first page of the day can take up to a minute while the server wakes up. After that it stays awake while people are using it.</span></label></li>
+            <li><label class="flex gap-2.5"><input type="checkbox" class="mt-0.5 shrink-0" @checked($notReady->isEmpty())>
+                <span><b>Every paper is ready.</b> Candidates cannot start until their sitting's paper is frozen.
+                    @if ($notReady->isEmpty())
+                        <span class="font-semibold text-green-700 dark:text-green-400">All papers for today are ready.</span>
+                    @else
+                        <span class="font-semibold text-red-700 dark:text-red-400">Not ready yet: {{ $notReady->map(fn ($s) => $s->exam->title.' · '.$s->name)->implode(', ') }}. Ask the exam officer to freeze the paper.</span>
+                    @endif
+                </span></label></li>
+            <li><label class="flex gap-2.5"><input type="checkbox" class="mt-0.5 shrink-0">
+                <span><b>Test one lab computer.</b> Open the <a href="{{ route('candidate.login') }}" target="_blank" class="font-semibold text-blue-700 hover:underline dark:text-blue-400">candidate sign-in page</a> and check that it loads quickly and the browser can go full screen.</span></label></li>
+            <li><label class="flex gap-2.5"><input type="checkbox" class="mt-0.5 shrink-0">
+                <span><b>Know where the tools are.</b> Open a sitting below to check candidates in, admit them, reissue a lost PIN or unlock an account.</span></label></li>
+            <li><label class="flex gap-2.5"><input type="checkbox" class="mt-0.5 shrink-0">
+                <span><b>If the power or network fails,</b> pause the sitting from its page. Every clock stops and nobody loses time.</span></label></li>
+            <li><label class="flex gap-2.5"><input type="checkbox" class="mt-0.5 shrink-0">
+                <span><b>No site updates today.</b> Tell whoever updates the site. An update restarts the server mid-exam and deletes uploaded intern documents.</span></label></li>
+        </ul>
+    </details>
+@endif
+
 <h2 class="mb-3 text-xl font-bold">Today</h2>
 @if ($today->isEmpty())
     <div class="panel mb-8 text-sm {{ $muted }}">No sittings today.</div>
@@ -33,6 +63,9 @@
                     </div>
                     <span class="chip {{ $stateChip }} shrink-0">{{ $stateText }}</span>
                 </div>
+                @unless ($s->paper?->isFrozen())
+                    <p class="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm font-semibold text-red-800 dark:bg-red-950 dark:text-red-300">Paper not ready: candidates cannot start yet.</p>
+                @endunless
 
                 <div class="mt-4 flex items-baseline justify-between text-sm">
                     <span class="{{ $muted }}">Arrived</span>

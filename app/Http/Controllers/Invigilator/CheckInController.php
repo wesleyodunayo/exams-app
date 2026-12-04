@@ -9,7 +9,7 @@ use App\Models\ExamRegistration;
 use App\Models\ExamSession;
 use App\Models\RegistrationLog;
 use App\Models\StaffCandidate;
-use App\Models\User;
+use App\Support\Settings;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -26,7 +26,7 @@ class CheckInController extends Controller
         $now = now();
         $blocked = $this->candidateExamIds($request->user());
 
-        $sittings = ExamSession::with('exam.category')
+        $sittings = ExamSession::with(['exam.category', 'paper'])
             ->where('status', '!=', 'closed')
             ->where('ends_at', '>=', $now->copy()->startOfDay())
             ->where('starts_at', '<=', $now->copy()->addDays(7))
@@ -85,7 +85,7 @@ class CheckInController extends Controller
             'counts' => $all->countBy('status'),
             'lockedCount' => $all->whereNotNull('locked_at')->count(),
             'elsewhere' => $elsewhere,
-            'checkInOpensAt' => $sitting->starts_at->copy()->subHours(\App\Support\Settings::int('checkin.opens_hours_before')),
+            'checkInOpensAt' => $sitting->starts_at->copy()->subHours(Settings::int('checkin.opens_hours_before')),
         ]);
     }
 
@@ -122,7 +122,7 @@ class CheckInController extends Controller
             return $this->back($sitting, 'error', 'This sitting is closed.');
         }
 
-        $opens = $sitting->starts_at->copy()->subHours(\App\Support\Settings::int('checkin.opens_hours_before'));
+        $opens = $sitting->starts_at->copy()->subHours(Settings::int('checkin.opens_hours_before'));
         if (now()->lt($opens)) {
             return $this->back($sitting, 'error', 'Check-in opens at '.$opens->format('g:i A, j M').'.');
         }

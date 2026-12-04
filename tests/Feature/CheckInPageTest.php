@@ -2,6 +2,7 @@
 
 use App\Models\Exam;
 use App\Models\ExamCategory;
+use App\Models\ExamPaper;
 use App\Models\ExamRegistration;
 use App\Models\ExamSession;
 use App\Models\StaffCandidate;
@@ -87,4 +88,23 @@ it('shows the PIN once on the slip', function () {
         ->assertOk()->assertSee('Your PIN')->assertSee('Print slip');
 
     $this->actingAs($staff)->get(route('invigilator.slip', $registration))->assertSee('only shown once');
+});
+
+it('shows the exam-day checklist and warns while a paper for today is not ready', function () {
+    $sitting = sittingWith([['F/001', 'Adeyemi', 'assigned']]);
+
+    $this->actingAs(invigilator())->get(route('invigilator.sittings.index'))->assertOk()
+        ->assertSee('Before candidates arrive')->assertSee('Open this page at least 30 minutes before the start')
+        ->assertSee('Not ready yet: Promotion Exam · Session 1')->assertSee('Paper not ready: candidates cannot start yet.');
+
+    ExamPaper::create(['exam_session_id' => $sitting->id, 'generated_at' => now(), 'frozen_at' => now()]);
+
+    $this->actingAs(invigilator())->get(route('invigilator.sittings.index'))->assertOk()
+        ->assertSee('All papers for today are ready.')->assertDontSee('Paper not ready');
+});
+
+it('leaves out the checklist when nothing is on today', function () {
+    sittingWith([['F/001', 'Adeyemi', 'assigned']])->update(['starts_at' => now()->addDays(3), 'ends_at' => now()->addDays(3)->addHours(3)]);
+
+    $this->actingAs(invigilator())->get(route('invigilator.sittings.index'))->assertOk()->assertDontSee('Before candidates arrive');
 });
