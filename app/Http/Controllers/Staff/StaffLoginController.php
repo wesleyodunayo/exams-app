@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Staff;
 
 use App\Enums\StaffRole;
 use App\Http\Controllers\Controller;
+use App\Models\User;
 use App\Support\SingleDeviceSession;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -33,6 +34,8 @@ class StaffLoginController extends Controller
             'password' => ['required', 'string'],
         ]);
 
+        $credentials['email'] = Str::lower(trim($credentials['email']));
+
         $throttleKey = 'staff-login:'.Str::lower($credentials['email']).'|'.$request->ip();
 
         if (RateLimiter::tooManyAttempts($throttleKey, self::MAX_ATTEMPTS)) {
@@ -44,6 +47,14 @@ class StaffLoginController extends Controller
         }
 
         // Only active accounts can sign in
+        $storedEmail = User::query()
+            ->whereRaw('LOWER(email) = ?', [$credentials['email']])
+            ->value('email');
+
+        if (is_string($storedEmail)) {
+            $credentials['email'] = $storedEmail;
+        }
+
         if (! Auth::attempt([...$credentials, 'is_active' => true], $request->boolean('remember'))) {
             RateLimiter::hit($throttleKey, 60);
 

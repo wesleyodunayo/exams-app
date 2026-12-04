@@ -1,5 +1,6 @@
 <?php
 
+use App\Mail\ApplicantOtpMail;
 use App\Models\Intake;
 use App\Models\User;
 use App\Support\SingleDeviceSession;
@@ -35,6 +36,25 @@ it('shows every staff role a dashboard with the sidebar', function () {
             ->assertSee('Skip to content')
             ->assertSee('Sign out');
     }
+});
+
+it('normalizes a staff email when signing in', function () {
+    $user = User::factory()->create([
+        'email' => 'ADA@EXAMPLE.COM',
+        'password' => 'Password123',
+    ]);
+    $user->forceFill([
+        'role' => 'exam_officer',
+        'is_active' => true,
+        'must_change_password' => false,
+    ])->save();
+
+    $this->post(route('login.store'), [
+        'email' => '  ADA@EXAMPLE.COM  ',
+        'password' => 'Password123',
+    ])->assertRedirect(route('staff.dashboard'));
+
+    $this->assertAuthenticatedAs($user);
 });
 
 it('ends an older staff session when another device becomes active', function () {
@@ -81,7 +101,7 @@ it('carries the ExamSphere name and no hospital branding', function () {
 });
 
 it('sends the verification email under the ExamSphere name', function () {
-    $mail = new App\Mail\ApplicantOtpMail('Ada', '123456', 15);
+    $mail = new ApplicantOtpMail('Ada', '123456', 15);
 
     expect($mail->envelope()->subject)->toBe('Your ExamSphere verification code');
     $mail->assertSeeInHtml('ExamSphere');

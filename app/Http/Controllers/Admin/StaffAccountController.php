@@ -1,4 +1,6 @@
-<?php declare(strict_types=1);
+<?php
+
+declare(strict_types=1);
 
 namespace App\Http\Controllers\Admin;
 
@@ -51,7 +53,7 @@ class StaffAccountController extends Controller
         $data = $this->validated($request);
         $temporary = $this->temporaryPassword();
 
-        $user = new User();
+        $user = new User;
         $user->forceFill([
             'name' => $data['name'],
             'email' => $data['email'],
@@ -165,7 +167,6 @@ class StaffAccountController extends Controller
         ]);
     }
 
-
     private function validated(Request $request, ?User $staff = null): array
     {
         $request->merge(['file_number' => strtoupper(trim((string) $request->input('file_number')))]);
@@ -182,6 +183,7 @@ class StaffAccountController extends Controller
         ]);
 
         $data['file_number'] = $data['file_number'] ?: null;
+        $data['email'] = strtolower(trim($data['email']));
 
         return $data;
     }
