@@ -8,6 +8,7 @@ use App\Models\Attempt;
 use App\Models\AttemptQuestion;
 use App\Models\QuestionOption;
 use App\Services\AttemptService;
+use App\Services\TabAwayService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -15,9 +16,7 @@ use Illuminate\View\View;
 
 class ExamTakeController extends Controller
 {
-    public function __construct(private AttemptService $attempts)
-    {
-    }
+    public function __construct(private AttemptService $attempts, private TabAwayService $tabAway) {}
 
     /** Shows the section introduction or the current question. The server decides what is current. */
     public function show(Request $request): View|RedirectResponse
@@ -38,6 +37,8 @@ class ExamTakeController extends Controller
         $attempt->update(['last_seen_at' => now()]);
 
         if ($this->attempts->isPaused($attempt)) {
+            $this->tabAway->pause($attempt); // waiting out a pause is not a gap
+
             return view('candidate.exam.paused');
         }
 
@@ -54,6 +55,8 @@ class ExamTakeController extends Controller
 
         // The first question of each section waits for the candidate to start the section
         if ($isFirstInSection && ! $aq->served_at) {
+            $this->tabAway->pause($attempt); // this page has no heartbeat, so reading it is not a gap
+
             return view('candidate.exam.intro', [
                 'section' => $aq->section,
                 'secondsEach' => $aq->seconds_allowed,
@@ -163,28 +166,40 @@ class ExamTakeController extends Controller
         return redirect()->route('candidate.exam.take');
     }
 
-    /** Integrity events from the browser, for example the candidate leaving the tab. */
+    /**
+     * Integrity events from the browser, for example the candidate leaving the tab.
+     * The browser only says what happened; how long an absence lasted is measured here.
+     */
     public function event(Request $request): JsonResponse
     {
         $attempt = $this->attempts->activeAttempt($request->attributes->get('registration'));
         $type = $request->input('type');
+        $away = null;
 
-        if ($attempt && in_array($type, ['tab_hidden', 'tab_visible', 'fullscreen_exit'], true)) {
-            // On return the page says how long the candidate was away
-            $away = $type === 'tab_visible' && is_numeric($request->input('away_seconds'))
-                ? max(0, min(86400, (int) $request->input('away_seconds')))
-                : null;
-
-            $this->attempts->event($attempt, $type, $request, $away !== null ? ['away_seconds' => $away] : null);
+        if ($attempt) {
+            match ($type) {
+                'tab_hidden' => $this->tabAway->hidden($attempt, $request),
+                // The heartbeat may have closed the absence a moment earlier; the page still gets the figure
+                'tab_visible' => $away = $this->tabAway->visible($attempt, $request) ?? $this->tabAway->recentReturn($attempt),
+                'fullscreen_exit', 'window_blur', 'window_focus' => $this->attempts->event($attempt, $type, $request),
+                default => null,
+            };
         }
 
-        return response()->json(['ok' => true]);
+        return response()->json(['ok' => true, 'away_seconds' => $away]);
     }
 
-    /** The exam page asks every few seconds whether the invigilator has paused (or resumed) the sitting. */
+    /**
+     * The exam page asks every few seconds whether the invigilator has paused (or resumed) the sitting.
+     * The same call is the heartbeat: it says whether the page can be seen.
+     */
     public function state(Request $request): JsonResponse
     {
         $registration = $request->attributes->get('registration');
+
+        if ($request->has('visible') && ($attempt = $this->attempts->activeAttempt($registration))) {
+            $this->tabAway->heartbeat($attempt, $request->boolean('visible'), $request);
+        }
 
         return response()->json(['paused' => (bool) $registration->examSession?->paused_at]);
     }

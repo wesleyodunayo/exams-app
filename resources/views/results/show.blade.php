@@ -163,7 +163,9 @@
                             @php $sr = $r->sections->firstWhere('exam_section_id', $s->id); @endphp
                             <td class="px-2 py-2.5 text-right tabular-nums">{{ $num($sr?->marks ?? 0) }}<span class="text-xs {{ $muted }}">/{{ $num($sr?->max_marks ?? 0) }}</span></td>
                         @endforeach
-                        <td class="px-2 py-2.5 text-right font-bold tabular-nums">{{ $num($r->total_marks) }}<span class="text-xs font-normal {{ $muted }}">/{{ $num($r->max_marks) }}</span></td>
+                        <td class="px-2 py-2.5 text-right font-bold tabular-nums">{{ $num($r->total_marks) }}<span class="text-xs font-normal {{ $muted }}">/{{ $num($r->max_marks) }}</span>
+                            @if ($r->penaltyApplied() > 0)<div class="text-xs font-semibold text-amber-700 dark:text-amber-400" title="Score from the answers {{ $num($r->rawMarks()) }}, less a tab-away penalty">{{ $num($r->rawMarks()) }} −{{ $num($r->penaltyApplied()) }} tab</div>@endif
+                        </td>
                         <td class="w-28 px-2 py-2.5">
                             <div class="text-right tabular-nums">{{ $num($r->percentage) }}</div>
                             <x-meter :value="(float) $r->percentage" :max="100" :tone="$r->passed ? null : 'bad'" :label="'Score percentage'" />
@@ -179,7 +181,7 @@
                 </tbody>
             </table>
         </div>
-        <p class="mt-3 text-xs {{ $muted }}">Flags count the times a candidate left the exam tab. They are for review only and never change a score.</p>
+        <p class="mt-3 text-xs {{ $muted }}">Flags count the times a candidate left the exam tab. They are for review. Marks are taken only by a tab-away penalty, shown under the total as the score from the answers less the penalty.</p>
     @endif
 </section>
 @endsection

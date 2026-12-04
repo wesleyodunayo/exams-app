@@ -8,18 +8,18 @@ use App\Models\AttemptEvent;
 use App\Models\AttemptQuestion;
 use App\Models\ExamRegistration;
 use App\Models\Question;
-use App\Models\QuestionOption;
 use App\Models\Result;
 use App\Models\SectionResult;
+use App\Support\Settings;
 use Illuminate\Http\Request;
-use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 class AttemptService
 {
-    /** Seconds after a deadline in which a late save is still accepted (network lag). */
+    public function __construct(private TabAwayService $tabAway) {}
 
+    /** Seconds after a deadline in which a late save is still accepted (network lag). */
     public function activeAttempt(ExamRegistration $registration): ?Attempt
     {
         return Attempt::where('exam_registration_id', $registration->id)->where('status', 'in_progress')->latest('id')->first();
@@ -156,7 +156,7 @@ class AttemptService
     {
         return $aq->status === 'pending'
             && $aq->deadline_at
-            && now()->lte($aq->deadline_at->copy()->addSeconds(\App\Support\Settings::int('exam.timer_grace_seconds')));
+            && now()->lte($aq->deadline_at->copy()->addSeconds(Settings::int('exam.timer_grace_seconds')));
     }
 
     /** Lock a question, score it, and move on. */
@@ -208,6 +208,7 @@ class AttemptService
             'event_type' => $type,
             'meta' => $meta,
             'ip_address' => $request?->ip(),
+            'created_at' => now(), // the app's clock, the same one absences are measured with
         ]);
     }
 
@@ -299,7 +300,15 @@ class AttemptService
             $max += $sectionMax;
         }
 
-        $total = max(0.0, round($total, 2));
+        $raw = max(0.0, round($total, 2));
+
+        // The tab-away rule is fixed the first time a result is worked out (at submission), so a
+        // later change to the settings never changes an earlier penalty. Recalculating keeps it.
+        $existing = Result::where('attempt_id', $attempt->id)->first();
+        $rule = $existing ? $existing->penalty_rule : TabAwayService::currentRule();
+        ['marks' => $penalty, 'absences' => $absences] = $this->tabAway->penaltyFor($attempt, $rule);
+
+        $total = $existing?->penalty_waived ? $raw : max(0.0, round($raw - $penalty, 2));
         $percentage = $max > 0 ? round($total / $max * 100, 2) : 0.0;
         $passMark = (float) $exam->pass_mark;
         $passed = $exam->pass_mark_type === 'percentage' ? $percentage >= $passMark : $total >= $passMark;
@@ -309,6 +318,10 @@ class AttemptService
             [
                 'exam_registration_id' => $registration->id,
                 'exam_id' => $exam->id,
+                'raw_marks' => $raw,
+                'penalty_marks' => $penalty,
+                'penalty_absences' => $absences,
+                'penalty_rule' => $rule,
                 'total_marks' => $total,
                 'max_marks' => round($max, 2),
                 'percentage' => $percentage,

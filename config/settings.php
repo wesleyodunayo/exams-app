@@ -1,4 +1,6 @@
-<?php declare(strict_types=1);
+<?php
+
+declare(strict_types=1);
 
 /*
  * System settings: the rules the whole system follows that an administrator may need to change.
@@ -46,7 +48,27 @@ return [
         ],
         'exam.tab_grace_seconds' => [
             'group' => 'exam_day', 'label' => 'Leaving the exam tab counts only after', 'unit' => 'seconds', 'default' => 1, 'min' => 1, 'max' => 10,
-            'help' => 'Shorter glances are ignored. Leaving the tab is flagged for review, never penalised automatically.',
+            'help' => 'Shorter glances are ignored. Leaving the tab is always flagged for review. It costs marks only if the tab-away penalty below is switched on.',
+        ],
+        'exam.tab_penalty_enabled' => [
+            'group' => 'exam_day', 'label' => 'Take marks off for staying away from the exam tab', 'unit' => '(0 = off, 1 = on)', 'default' => 0, 'min' => 0, 'max' => 1,
+            'help' => 'Applies to exams submitted while it is on. The rules below are fixed for each candidate when they submit, and exam officers can waive a penalty with a reason. Switching it off stops all penalties at the next recalculation.',
+        ],
+        'exam.tab_allowed_seconds' => [
+            'group' => 'exam_day', 'label' => 'Longest time away from the tab that is free', 'unit' => 'seconds', 'default' => 10, 'min' => 5, 'max' => 120,
+            'help' => 'Each absence longer than this counts once, however long it lasts.',
+        ],
+        'exam.tab_free_absences' => [
+            'group' => 'exam_day', 'label' => 'Long absences forgiven before marks are taken', 'unit' => 'absences', 'default' => 2, 'min' => 0, 'max' => 10,
+            'help' => 'For accidents, such as a pop-up or a dropped connection.',
+        ],
+        'exam.tab_penalty_marks' => [
+            'group' => 'exam_day', 'label' => 'Marks taken for each long absence after that', 'unit' => 'marks', 'default' => 1, 'min' => 0, 'max' => 5,
+            'help' => 'Taken from the total, never from a section. The score from the answers is kept and shown alongside.',
+        ],
+        'exam.tab_penalty_cap' => [
+            'group' => 'exam_day', 'label' => 'Most marks one candidate can lose this way', 'unit' => 'marks', 'default' => 5, 'min' => 0, 'max' => 50,
+            'help' => 'A total can never go below zero.',
         ],
 
         // ---- Results

@@ -36,7 +36,7 @@
                 <td class="px-2 py-1.5">{{ $row['name'] }}</td>
                 <td class="px-2 py-1.5">{{ $row['candidate']->department ?? '' }}</td>
                 @foreach ($exam->sections as $s)<td class="px-2 py-1.5 text-right tabular-nums">{{ $num($r->sections->firstWhere('exam_section_id', $s->id)?->marks ?? 0) }}</td>@endforeach
-                <td class="px-2 py-1.5 text-right font-bold tabular-nums">{{ $num($r->total_marks) }}/{{ $num($r->max_marks) }}</td>
+                <td class="px-2 py-1.5 text-right font-bold tabular-nums">{{ $num($r->total_marks) }}/{{ $num($r->max_marks) }}@if ($r->penaltyApplied() > 0)<div class="text-xs font-normal">{{ $num($r->rawMarks()) }} −{{ $num($r->penaltyApplied()) }} tab*</div>@endif</td>
                 <td class="px-2 py-1.5 text-right tabular-nums">{{ $num($r->percentage) }}</td>
                 <td class="px-2 py-1.5">{{ $r->passed ? 'Pass' : 'Fail' }}{{ $row['shortlisted'] ? ' · Shortlisted' : '' }}</td>
             </tr>
@@ -45,5 +45,6 @@
     </table>
 
     @if ($rows->isEmpty())<p class="mt-4 text-sm text-slate-500">No results yet.</p>@endif
+    @if ($rows->contains(fn ($row) => $row['result']->penaltyApplied() > 0))<p class="mt-3 text-xs text-slate-600">* Score from the answers, less a penalty for staying away from the exam tab too long.</p>@endif
 </div>
 @endsection

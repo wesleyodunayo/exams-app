@@ -33,11 +33,12 @@ function reportEvent(array $registration, array $body)
     return test()->withSession([CandidateAuth::SESSION_KEY => $registration['registration']->id])->postJson(route('candidate.exam.event'), $body);
 }
 
-it('records leaving the tab and coming back, with how long they were away', function () {
+it('records leaving the tab and coming back, with how long they were away by the server clock', function () {
     $w = writing();
 
     reportEvent($w, ['type' => 'tab_hidden'])->assertOk();
-    reportEvent($w, ['type' => 'tab_visible', 'away_seconds' => 12])->assertOk();
+    $this->travel(12)->seconds();
+    reportEvent($w, ['type' => 'tab_visible', 'away_seconds' => 3])->assertOk()->assertJson(['away_seconds' => 12]);
 
     $events = AttemptEvent::where('attempt_id', $w['attempt']->id)->orderBy('id')->get();
     expect($events->pluck('event_type')->all())->toBe(['tab_hidden', 'tab_visible'])
@@ -45,22 +46,17 @@ it('records leaving the tab and coming back, with how long they were away', func
         ->and($events[1]->meta)->toBe(['away_seconds' => 12]);
 });
 
-it('keeps the time away within sensible limits and ignores junk', function () {
+it('ignores durations from the browser, returns with nothing to close, and junk', function () {
     $w = writing();
 
-    reportEvent($w, ['type' => 'tab_visible', 'away_seconds' => -5]);
-    reportEvent($w, ['type' => 'tab_visible', 'away_seconds' => 999999999]);
-    reportEvent($w, ['type' => 'tab_visible', 'away_seconds' => 'a long time']);
-    reportEvent($w, ['type' => 'tab_hidden', 'away_seconds' => 30]); // only a return carries a duration
+    reportEvent($w, ['type' => 'tab_visible', 'away_seconds' => 999999999]); // nothing open, so nothing recorded
+    reportEvent($w, ['type' => 'tab_hidden', 'away_seconds' => 30]);         // a duration is never taken from the browser
     reportEvent($w, ['type' => 'made_up']);
-    reportEvent($w, ['type' => 'submitted']);                         // a candidate cannot fake system events
+    reportEvent($w, ['type' => 'submitted']);                                 // a candidate cannot fake system events
 
     $events = AttemptEvent::where('attempt_id', $w['attempt']->id)->orderBy('id')->get();
-    expect($events->pluck('event_type')->all())->toBe(['tab_visible', 'tab_visible', 'tab_visible', 'tab_hidden'])
-        ->and($events[0]->meta)->toBe(['away_seconds' => 0])
-        ->and($events[1]->meta)->toBe(['away_seconds' => 86400])
-        ->and($events[2]->meta)->toBeNull()
-        ->and($events[3]->meta)->toBeNull();
+    expect($events->pluck('event_type')->all())->toBe(['tab_hidden'])
+        ->and($events[0]->meta)->toBeNull();
 });
 
 it('records nothing for someone who is not part-way through an exam', function () {

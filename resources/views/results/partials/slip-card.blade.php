@@ -24,7 +24,13 @@
                 <tr class="border-b border-slate-200"><td class="py-1">{{ $s->title }}</td><td class="py-1 text-right tabular-nums">{{ $num($sr?->marks ?? 0) }} / {{ $num($sr?->max_marks ?? 0) }}</td></tr>
             @endforeach
             </tbody>
-            <tfoot><tr class="font-bold"><td class="py-1.5">Total</td><td class="py-1.5 text-right tabular-nums">{{ $num($r->total_marks) }} / {{ $num($r->max_marks) }} ({{ $num($r->percentage) }}%)</td></tr></tfoot>
+            <tfoot>
+                @if ($r->penaltyApplied() > 0)
+                    <tr><td class="pt-1.5">Score from the answers</td><td class="pt-1.5 text-right tabular-nums">{{ $num($r->rawMarks()) }}</td></tr>
+                    <tr><td class="py-1">Penalty for leaving the exam tab</td><td class="py-1 text-right tabular-nums">−{{ $num($r->penaltyApplied()) }}</td></tr>
+                @endif
+                <tr class="font-bold"><td class="py-1.5">Total</td><td class="py-1.5 text-right tabular-nums">{{ $num($r->total_marks) }} / {{ $num($r->max_marks) }} ({{ $num($r->percentage) }}%)</td></tr>
+            </tfoot>
         </table>
     @endif
 

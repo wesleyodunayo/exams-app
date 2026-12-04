@@ -7,7 +7,6 @@ use App\Models\AttemptEvent;
 use App\Models\AuditLog;
 use App\Models\ExamRegistration;
 use App\Support\AuditCatalog;
-use Illuminate\Support\Str;
 use Illuminate\View\View;
 
 class CandidateHistoryController extends Controller
@@ -40,13 +39,15 @@ class CandidateHistoryController extends Controller
             }
 
             $away = isset($meta['away_seconds']) ? 'Away for '.$meta['away_seconds'].' second'.($meta['away_seconds'] == 1 ? '' : 's') : null;
+            $gap = isset($meta['gap_seconds']) ? 'Nothing heard from the exam page for '.$meta['gap_seconds'].' seconds' : null;
+            $byHeartbeat = ($meta['source'] ?? null) === 'heartbeat' ? 'Noticed by the page check-in' : null;
 
             return [
                 'at' => $e->created_at,
                 'who' => $name,
                 'text' => $text,
-                'detail' => $away ?? (isset($meta['reason']) ? 'Reason: '.str_replace('_', ' ', $meta['reason']) : null),
-                'kind' => in_array($e->event_type, ['tab_hidden', 'fullscreen_exit'], true) ? 'flag' : 'candidate',
+                'detail' => collect([$away ?? $gap ?? (isset($meta['reason']) ? 'Reason: '.str_replace('_', ' ', $meta['reason']) : null), $byHeartbeat])->filter()->implode(' · ') ?: null,
+                'kind' => in_array($e->event_type, ['tab_hidden', 'fullscreen_exit', 'window_blur', 'heartbeat_gap'], true) ? 'flag' : 'candidate',
                 'ip' => $e->ip_address,
             ];
         });

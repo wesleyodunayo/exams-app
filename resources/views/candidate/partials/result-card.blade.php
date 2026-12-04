@@ -41,9 +41,20 @@
                 @endforeach
             </tbody>
             <tfoot>
+                @if ($result->penaltyApplied() > 0)
+                    <tr><td class="pt-3">Score from your answers</td><td class="pt-3 text-right font-semibold tabular-nums">{{ $num($result->rawMarks()) }}</td></tr>
+                    <tr><td class="pt-1">Taken off for leaving the exam tab</td><td class="pt-1 text-right font-semibold tabular-nums">−{{ $num($result->penaltyApplied()) }}</td></tr>
+                @endif
                 <tr><td class="pt-3 font-bold">Total</td><td class="pt-3 text-right font-display text-xl font-extrabold tabular-nums">{{ $num($result->total_marks) }} <span class="text-sm font-semibold {{ $muted }}">/ {{ $num($result->max_marks) }} ({{ $num($result->percentage) }}%)</span></td></tr>
             </tfoot>
         </table>
+    @endif
+
+    @if ($result->penaltyApplied() > 0)
+        <div class="mt-5 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-200" data-penalty>
+            <p class="font-semibold">Marks were taken off for leaving the exam tab</p>
+            <p class="mt-1">{{ $result->penaltyReason() }}</p>
+        </div>
     @endif
 
     {{-- A request to have this result checked: its status or decision, and the button to ask --}}

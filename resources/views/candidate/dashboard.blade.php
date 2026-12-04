@@ -81,7 +81,16 @@
                 <li>Each question has its own timer. When it runs out, your selection is saved and the next question appears.</li>
                 <li>Questions and options appear in a different order for each candidate.</li>
                 <li>Your answers are saved as you go. If you are disconnected, sign in again and you will continue where you stopped.</li>
-                <li>Leaving the exam tab is recorded and flagged for review.</li>
+                @php $tabRule = \App\Services\TabAwayService::currentRule(); @endphp
+                @if ($tabRule && $tabRule['marks_each'] > 0 && $tabRule['cap'] > 0)
+                    <li>
+                        <b>Stay on the exam tab.</b> Leaving it is recorded and timed. If you are away for more than <b>{{ $tabRule['allowed_seconds'] }} seconds</b> at a time,
+                        it counts against you. @if ($tabRule['free_absences'] > 0)The first {{ $tabRule['free_absences'] }} {{ $tabRule['free_absences'] === 1 ? 'time is' : 'times are' }} forgiven. After that, @else Each time, @endif
+                        you lose {{ $tabRule['marks_each'] }} mark{{ $tabRule['marks_each'] === 1 ? '' : 's' }}, up to {{ $tabRule['cap'] }} marks in total. Your score can never go below zero.
+                    </li>
+                @else
+                    <li>Leaving the exam tab is recorded and flagged for review.</li>
+                @endif
                 <li>Do not communicate with other candidates. Raise your hand if you need an invigilator.</li>
             </ul>
 

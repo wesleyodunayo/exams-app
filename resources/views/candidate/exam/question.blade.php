@@ -28,6 +28,8 @@
         </div>
     </header>
 
+    <div id="away-warning" class="mb-4 hidden rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-900 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-200" role="alert"></div>
+
     <form id="answer-form" method="POST" action="{{ route('candidate.exam.next') }}" class="panel p-5 sm:p-7">
         @csrf
         <input type="hidden" name="question" value="{{ $aq->id }}">
@@ -92,14 +94,15 @@
     }
     setInterval(tick, 200); tick();
 
-    // ---- Paused by the invigilator: stop the clock on screen as soon as the server says so ----
-    setInterval(async () => {
+    // ---- Heartbeat, and paused by the invigilator: stop the clock on screen as soon as the server says so ----
+    // It only says whether the page counts as seen. The server keeps the times.
+    async function heartbeat() {
         if (leaving || timeUp) return;
         try {
-            const r = await fetch(root.dataset.stateUrl, { headers: { 'Accept': 'application/json' } });
+            const r = await fetch(root.dataset.stateUrl + '?visible=' + (reported ? 0 : 1), { headers: { 'Accept': 'application/json' } });
             if (r.ok && (await r.json()).paused) { leaving = true; location.reload(); }
         } catch (e) { /* offline: the server clock still decides */ }
-    }, 6000);
+    }
 
     // ---- Autosave ----
     let saving = Promise.resolve();
@@ -134,38 +137,58 @@
         document.getElementById('next-btn').disabled = true;
     });
 
-    // ---- Integrity events (flagged for review, never an automatic penalty) ----
+    // ---- Integrity events (always recorded; cost marks only if the tab-away penalty is switched on) ----
     // A browser also reports the page as "hidden" while it is being replaced, which happens on every
     // question change. That is not the candidate leaving. So an absence is reported only when this page
     // is still here and still hidden a moment later, and never while it is being replaced.
-    function send(type, extra = {}) {
-        fetch(root.dataset.eventUrl, {
+    // The page never says how long an absence lasted: the server times it from these reports.
+    function send(type) {
+        return fetch(root.dataset.eventUrl, {
             method: 'POST', keepalive: true,
             headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': csrf },
-            body: JSON.stringify({ type, ...extra }),
-        }).catch(() => {});
+            body: JSON.stringify({ type }),
+        }).then(r => r.ok ? r.json() : {}).catch(() => ({}));
     }
 
     const GRACE_MS = Number(root.dataset.tabGraceMs) || 1000;   // shorter than this is not counted as leaving
-    let hiddenSince = null, graceTimer = null, reported = false;
+    const warning = document.getElementById('away-warning');
+    let graceTimer = null, reported = false, blurTimer = null, blurred = false;
 
     window.addEventListener('pagehide', () => { leaving = true; });
     window.addEventListener('beforeunload', () => { leaving = true; });
 
     document.addEventListener('visibilitychange', () => {
         if (document.hidden) {
-            hiddenSince = Date.now();
             reported = false;
             graceTimer = setTimeout(() => {
                 if (document.hidden && !leaving) { reported = true; send('tab_hidden'); }
             }, GRACE_MS);
         } else {
             clearTimeout(graceTimer);
-            if (reported) { send('tab_visible', { away_seconds: Math.round((Date.now() - hiddenSince) / 1000) }); }
+            if (reported) {
+                send('tab_visible').then(d => {
+                    if (d.away_seconds == null) return;
+                    warning.textContent = 'You were away for ' + d.away_seconds + 's. This has been recorded.';
+                    warning.classList.remove('hidden');
+                });
+            }
             reported = false;
-            hiddenSince = null;
         }
     });
+
+    // Focus moving to another window is recorded for review only. It never costs marks.
+    window.addEventListener('blur', () => {
+        blurTimer = setTimeout(() => {
+            if (!document.hidden && !leaving) { blurred = true; send('window_blur'); }
+        }, GRACE_MS);
+    });
+    window.addEventListener('focus', () => {
+        clearTimeout(blurTimer);
+        if (blurred) { blurred = false; send('window_focus'); }
+    });
+
+    heartbeat();
+    setInterval(heartbeat, 5000);
 })();
 
 // ---- Exam copy protection ----

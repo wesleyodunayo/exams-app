@@ -27,6 +27,9 @@
         <div class="text-right">
             <div class="text-3xl font-bold tabular-nums">{{ $num($result->total_marks) }}<span class="text-lg font-normal {{ $muted }}"> / {{ $num($result->max_marks) }}</span></div>
             <span class="rounded-full px-2.5 py-0.5 text-xs font-semibold {{ $result->passed ? 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200' : 'bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200' }}">{{ $result->passed ? 'Pass' : 'Fail' }} · {{ $num($result->percentage) }}%{{ $rank ? ' · rank '.$rank : '' }}</span>
+            @if ($result->hasPenalty())
+                <p class="mt-1.5 text-xs {{ $muted }}">From the answers {{ $num($result->rawMarks()) }} · tab-away penalty {{ $result->penalty_waived ? 'waived' : '−'.$num($result->penaltyApplied()) }}</p>
+            @endif
         </div>
     @endif
     </div>
@@ -83,8 +86,41 @@
         </section>
     </div>
 
+    <div class="space-y-5">
+    @if ($result?->hasPenalty())
+        <section class="{{ $card }}">
+            <h2 class="mb-2 text-lg font-semibold">Tab-away penalty</h2>
+            <dl class="space-y-1 text-sm">
+                <div class="flex justify-between gap-3"><dt class="{{ $muted }}">Score from the answers</dt><dd class="font-semibold tabular-nums">{{ $num($result->rawMarks()) }}</dd></div>
+                <div class="flex justify-between gap-3"><dt class="{{ $muted }}">Penalty</dt><dd class="font-semibold tabular-nums">{{ $result->penalty_waived ? 'waived' : '−'.$num($result->penaltyApplied()) }}</dd></div>
+                <div class="flex justify-between gap-3 border-t border-slate-200 pt-1 dark:border-slate-700"><dt class="font-semibold">Final score</dt><dd class="font-bold tabular-nums">{{ $num($result->total_marks) }}</dd></div>
+            </dl>
+            <p class="mt-3 text-sm">{{ $result->penaltyReason() }}</p>
+
+            @if ($result->penalty_waived)
+                <p class="mt-3 rounded-lg bg-slate-100 px-3 py-2 text-sm dark:bg-slate-900">Waived by {{ $result->penaltyWaivedBy?->name ?? 'unknown' }} on {{ $result->penalty_waived_at?->format('j M Y, g:i A') }}: {{ $result->penalty_waiver_reason }}</p>
+            @else
+                <form method="POST" action="{{ route('results.penalty.waive', $result) }}" class="mt-4" onsubmit="return confirm('Waive this penalty? The total goes back to the score from the answers.')">
+                    @csrf
+                    <label for="waive-reason" class="mb-1 block text-sm font-semibold">Reason for waiving</label>
+                    <textarea id="waive-reason" name="reason" rows="2" required maxlength="1000" placeholder="For example: power cut in hall B, confirmed by the invigilator" class="field"></textarea>
+                    @error('reason')<p class="mt-1 text-sm text-red-700 dark:text-red-300">{{ $message }}</p>@enderror
+                    <button type="submit" class="btn btn-outline btn-sm mt-2 w-full">Waive the penalty</button>
+                </form>
+            @endif
+        </section>
+    @endif
+
     <aside class="{{ $card }}">
         <h2 class="mb-2 text-lg font-semibold">Activity</h2>
+        @if (count($absences))
+            <h3 class="mb-1 text-sm font-semibold">Time away from the tab <span class="font-normal {{ $muted }}">(timed by the server)</span></h3>
+            <ul class="mb-4 space-y-1 text-sm">
+                @foreach ($absences as $a)
+                    <li class="flex justify-between gap-3"><span>{{ $a['from']->format('g:i:s A') }}</span><span class="tabular-nums {{ ($result?->penalty_rule && $a['seconds'] > $result->penalty_rule['allowed_seconds']) ? 'font-bold text-amber-700 dark:text-amber-400' : $muted }}">{{ $a['seconds'] }}s</span></li>
+                @endforeach
+            </ul>
+        @endif
         @if ($events->isEmpty())
             <p class="text-sm {{ $muted }}">Nothing recorded.</p>
         @else
@@ -94,7 +130,8 @@
                 @endforeach
             </ul>
         @endif
-        <p class="mt-3 text-xs {{ $muted }}">Leaving the tab is recorded for review. It never changes a score.</p>
+        <p class="mt-3 text-xs {{ $muted }}">Leaving the tab is recorded for review. It changes a score only through a tab-away penalty, shown above when there is one.</p>
     </aside>
+    </div>
 </div>
 @endsection

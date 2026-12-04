@@ -19,6 +19,7 @@ class Attempt extends Model
             'started_at' => 'datetime',
             'submitted_at' => 'datetime',
             'last_seen_at' => 'datetime',
+            'last_heartbeat_at' => 'datetime',
         ];
     }
 

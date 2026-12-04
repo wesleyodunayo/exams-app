@@ -16,8 +16,11 @@ use App\Models\Question;
 use App\Models\RegistrationLog;
 use App\Models\Result;
 use App\Models\StaffCandidate;
+use App\Services\AttemptService;
 use App\Services\RankingService;
 use App\Services\ResultNotifier;
+use App\Services\TabAwayService;
+use App\Support\Audit;
 use App\Support\MailGate;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -116,8 +119,69 @@ class ResultController extends Controller
             'corrections' => AnswerKeyCorrection::where('exam_id', $registration->exam_id)->orderBy('id')->get()->keyBy('question_id'),
             'appeals' => Appeal::where('exam_registration_id', $registration->id)->latest('id')->get(),
             'events' => $attempt->events()->orderBy('id')->get(),
+            'absences' => app(TabAwayService::class)->absences($attempt),
             'rank' => $attempt->result ? $this->ranking->ranked($registration->exam)->firstWhere(fn ($r) => $r['result']->id === $attempt->result->id)['rank'] ?? null : null,
         ]);
+    }
+
+    /**
+     * Give back the marks a tab-away penalty took, with a reason. The score from the answers
+     * was never changed, so the total simply returns to it. Recorded in the audit log.
+     */
+    public function waivePenalty(Request $request, Result $result, AttemptService $attempts): RedirectResponse
+    {
+        $data = $request->validate(['reason' => ['required', 'string', 'max:1000']], [
+            'reason.required' => 'Say why the penalty is waived.',
+        ]);
+
+        $back = redirect()->route('results.attempts.show', $result->attempt_id);
+
+        if (! $result->hasPenalty() || $result->penalty_waived) {
+            return $back->with('error', 'There is no penalty to waive on this result.');
+        }
+
+        $result->loadMissing('exam', 'registration');
+        $before = (float) $result->total_marks;
+
+        DB::transaction(function () use ($result, $request, $data, $attempts) {
+            $result->forceFill([
+                'penalty_waived' => true,
+                'penalty_waiver_reason' => $data['reason'],
+                'penalty_waived_by' => $request->user()->id,
+                'penalty_waived_at' => now(),
+            ])->save();
+
+            $attempts->rescore($result->attempt);
+
+            if ($result->exam->results_released_at) {
+                $this->ranking->persist($result->exam);
+            }
+        });
+
+        $result->refresh();
+
+        Audit::record('results.penalty_waived', 'results', 'Waived a tab-away penalty of '.$this->marks((float) $result->penalty_marks).' · '.$this->candidateLabel($result), [
+            'subject_type' => 'registration',
+            'subject_id' => $result->exam_registration_id,
+            'subject_label' => $this->candidateLabel($result),
+            'exam_id' => $result->exam_id,
+            'reason' => $data['reason'],
+            'meta' => ['total_before' => $before, 'total_after' => (float) $result->total_marks, 'penalty' => (float) $result->penalty_marks],
+        ]);
+
+        return $back->with('status', 'Penalty waived. The total is back to the score from the answers.');
+    }
+
+    private function marks(float $n): string
+    {
+        return rtrim(rtrim(number_format($n, 2), '0'), '.').' mark'.($n == 1 ? '' : 's');
+    }
+
+    private function candidateLabel(Result $result): string
+    {
+        $candidate = $result->registration?->candidate;
+
+        return (string) ($candidate?->file_number ?? $candidate?->application_number ?? 'registration '.$result->exam_registration_id);
     }
 
     /** How each question performed: a quick check that the paper was fair and the answer keys are right. */
@@ -243,7 +307,7 @@ class ResultController extends Controller
         foreach ($exam->sections as $s) {
             $header[] = $s->title.' (marks)';
         }
-        array_push($header, 'Total marks', 'Out of', 'Percentage', 'Result', 'Shortlisted', 'Submitted at', 'Tab-switch flags');
+        array_push($header, 'Score from answers', 'Tab-away penalty', 'Penalty waived', 'Total marks', 'Out of', 'Percentage', 'Result', 'Shortlisted', 'Submitted at', 'Tab-switch flags');
 
         $filename = Str::slug($exam->title).'-results.csv';
 
@@ -260,7 +324,7 @@ class ResultController extends Controller
                     $line[] = (float) ($r->sections->firstWhere('exam_section_id', $s->id)?->marks ?? 0);
                 }
 
-                array_push($line, (float) $r->total_marks, (float) $r->max_marks, (float) $r->percentage, $r->passed ? 'Pass' : 'Fail', $row['shortlisted'] ? 'Yes' : '', $r->attempt->submitted_at?->format('Y-m-d H:i'), $row['flags']);
+                array_push($line, $r->rawMarks(), $r->penaltyApplied(), $r->hasPenalty() && $r->penalty_waived ? 'Yes' : '', (float) $r->total_marks, (float) $r->max_marks, (float) $r->percentage, $r->passed ? 'Pass' : 'Fail', $row['shortlisted'] ? 'Yes' : '', $r->attempt->submitted_at?->format('Y-m-d H:i'), $row['flags']);
                 fputcsv($out, $line, ',', '"', '');
             }
 

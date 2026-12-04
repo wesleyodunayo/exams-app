@@ -29,5 +29,6 @@ Route::prefix('results')
             Route::post('exams/{exam}/recalculate', [ResultController::class, 'recalculate'])->name('exams.recalculate');
             Route::get('exams/{exam}/slips', [ResultController::class, 'slips'])->name('exams.slips');
             Route::get('slips/{result}', [ResultController::class, 'slip'])->name('slip');
+            Route::post('penalties/{result}/waive', [ResultController::class, 'waivePenalty'])->name('penalty.waive');
         });
     });
