@@ -28,6 +28,14 @@
         </div>
     </header>
 
+    <div id="fullscreen-cover" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/90 p-6" role="dialog" aria-modal="true" aria-labelledby="fullscreen-title">
+        <div class="panel max-w-md p-6 text-center">
+            <h2 id="fullscreen-title" class="text-2xl font-bold">You left full screen</h2>
+            <p class="mt-2 text-sm text-slate-600 dark:text-slate-300">This has been recorded. <b>Your clock is still running.</b> Return to full screen to carry on.</p>
+            <button type="button" id="fullscreen-return" class="btn btn-primary mt-5 w-full py-3 text-lg">Return to full screen</button>
+        </div>
+    </div>
+
     <div id="away-warning" class="mb-4 hidden rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-900 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-200" role="alert"></div>
 
     <form id="answer-form" method="POST" action="{{ route('candidate.exam.next') }}" class="panel p-5 sm:p-7">
@@ -70,6 +78,8 @@
     const WARN_S = Number(root.dataset.warnSeconds) || 10;          // the clock turns amber ...
     const CRITICAL_S = Number(root.dataset.criticalSeconds) || 5;   // ... then red (both set under System settings)
     let leaving = false;   // true while this page is being replaced by the next question (or reloaded)
+    let dialogAt = 0;      // browsers leave full screen to show a confirm box; that is not the candidate leaving
+    const ask = (message) => { dialogAt = Date.now(); return confirm(message); };
 
     // ---- Timer (the server holds the real deadline; this only displays it) ----
     function tick() {
@@ -130,8 +140,8 @@
     // ---- Next / Finish ----
     form.addEventListener('submit', e => {
         if (!timeUp) {
-            if (!selected().length && !confirm('You have not chosen an answer. Move on without one?')) { e.preventDefault(); return; }
-            if (isLast && !confirm('This is the last question. Finish and submit the exam?')) { e.preventDefault(); return; }
+            if (!selected().length && !ask('You have not chosen an answer. Move on without one?')) { e.preventDefault(); return; }
+            if (isLast && !ask('This is the last question. Finish and submit the exam?')) { e.preventDefault(); return; }
         }
         leaving = true;
         document.getElementById('next-btn').disabled = true;
@@ -186,6 +196,46 @@
         clearTimeout(blurTimer);
         if (blurred) { blurred = false; send('window_focus'); }
     });
+
+    // ---- Full screen (recorded for review only; it never costs marks) ----
+    // Browsers allow full screen only in answer to a click or key press, and end it whenever the page
+    // changes, which happens on every question. So it starts again on the first click or key press here.
+    // Leaving it on purpose (Esc) is recorded and the question is covered until the candidate goes back.
+    // Where full screen is not available (for example on an iPhone) none of this runs.
+    if (document.fullscreenEnabled) {
+        const cover = document.getElementById('fullscreen-cover');
+        const showCover = (on) => { cover.classList.toggle('hidden', !on); cover.classList.toggle('flex', on); };
+        let wasFull = false;
+
+        const enter = (e) => {
+            if (document.fullscreenElement || leaving || timeUp) return Promise.resolve();
+            if (e?.target?.closest?.('#next-btn')) return Promise.resolve();   // the page is about to change anyway
+            return document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => {});
+        };
+
+        // After the click has done its job (choosing an answer), so the screen change cannot swallow it
+        document.addEventListener('click', enter);
+        document.addEventListener('keydown', enter);
+
+        document.addEventListener('fullscreenchange', () => {
+            if (document.fullscreenElement) {
+                wasFull = true;
+                showCover(false);
+            } else if (Date.now() - dialogAt < 2000) {
+                wasFull = false;                                // a confirm box took it; the next click restores it
+            } else if (wasFull && !leaving && !timeUp) {
+                wasFull = false;
+                send('fullscreen_exit');
+                showCover(true);
+            }
+        });
+
+        // If the browser will not go back to full screen, let the candidate carry on rather than lose time
+        document.getElementById('fullscreen-return').addEventListener('click', e => {
+            e.stopPropagation();
+            enter(e).then(() => { if (!document.fullscreenElement) showCover(false); });
+        });
+    }
 
     heartbeat();
     setInterval(heartbeat, 5000);

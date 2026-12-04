@@ -32,6 +32,7 @@ use App\Support\Settings;
 use App\Support\SingleDeviceSession;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Mail;
 
 uses(RefreshDatabase::class);
@@ -565,7 +566,7 @@ it('keeps other staff roles and signed-out visitors away from remarks', function
         $this->actingAs(rmkStaff($role))->get(route('appeals.show', $appeal))->assertForbidden();
     }
 
-    auth()->logout();
+    Auth::logout();
     $this->get(route('appeals.index'))->assertRedirect(route('login'));
     $this->post(route('appeals.decide', $appeal), [])->assertRedirect(route('login'));
 });

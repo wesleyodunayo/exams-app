@@ -10,6 +10,8 @@ use App\Models\ExamRegistration;
 use App\Models\ExamSession;
 use App\Models\StaffCandidate;
 use App\Models\User;
+use App\Services\TabAwayService;
+use App\Support\Settings;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
 uses(RefreshDatabase::class);
@@ -90,4 +92,30 @@ it('keeps the exam page from reporting its own question changes as leaving the t
         ->and($page)->toContain('leaving = true')
         ->and($page)->toContain("addEventListener('pagehide'")
         ->and($page)->not->toContain("send(document.hidden ? 'tab_hidden'");
+});
+
+it('records leaving full screen for review only, even with the tab-away penalty on', function () {
+    app(Settings::class)->save(['exam.tab_penalty_enabled' => 1, 'exam.tab_free_absences' => 0], null);
+    $w = writing();
+
+    foreach (range(1, 4) as $i) {
+        reportEvent($w, ['type' => 'fullscreen_exit'])->assertOk();
+    }
+
+    expect(AttemptEvent::where('attempt_id', $w['attempt']->id)->where('event_type', 'fullscreen_exit')->count())->toBe(4)
+        ->and(app(TabAwayService::class)->absences($w['attempt']))->toBe([])
+        ->and(app(TabAwayService::class)->penaltyFor($w['attempt'], TabAwayService::currentRule())['marks'])->toBe(0.0);
+});
+
+it('keeps the exam page in full screen without counting its own page changes or confirm boxes as leaving', function () {
+    // Full screen needs a click or key press, ends on every page change, and is dropped by a confirm box.
+    $page = file_get_contents(resource_path('views/candidate/exam/question.blade.php'));
+
+    expect($page)->toContain('requestFullscreen')
+        ->and($page)->toContain("addEventListener('fullscreenchange'")
+        ->and($page)->toContain("send('fullscreen_exit')")
+        ->and($page)->toContain('if (document.fullscreenEnabled)')
+        ->and($page)->toContain('id="fullscreen-cover"')
+        ->and($page)->toContain('Date.now() - dialogAt')
+        ->and($page)->not->toMatch('/[^.]\bconfirm\(\'/');   // every confirm box goes through ask()
 });

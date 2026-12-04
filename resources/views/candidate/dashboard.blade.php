@@ -91,6 +91,7 @@
                 @else
                     <li>Leaving the exam tab is recorded and flagged for review.</li>
                 @endif
+                <li>The exam fills the screen once you start answering. Leaving full screen is recorded for review, and the question stays covered until you go back.</li>
                 <li>Do not communicate with other candidates. Raise your hand if you need an invigilator.</li>
             </ul>
 
