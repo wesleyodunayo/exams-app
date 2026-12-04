@@ -608,8 +608,12 @@ it('shows the evidence from the exam log on a request', function () {
     $appeal = rmkAskFor($w, 0, ['category' => 'flag']);
     $attemptId = $w['results'][0]->attempt_id;
 
+    // Two absences of 12 and 30 seconds, as the exam page records them: a departure, then a timed return
+    $at = now()->subDays(2)->addMinutes(5);
     foreach ([12, 30] as $seconds) {
-        AttemptEvent::create(['attempt_id' => $attemptId, 'event_type' => 'tab_hidden', 'meta' => ['away_seconds' => $seconds]]);
+        AttemptEvent::create(['attempt_id' => $attemptId, 'event_type' => 'tab_hidden', 'created_at' => $at]);
+        AttemptEvent::create(['attempt_id' => $attemptId, 'event_type' => 'tab_visible', 'meta' => ['away_seconds' => $seconds], 'created_at' => $at->copy()->addSeconds($seconds)]);
+        $at = $at->copy()->addMinutes(2);
     }
     AttemptEvent::create(['attempt_id' => $attemptId, 'event_type' => 'question_timed_out', 'meta' => ['position' => 3]]);
     AttemptEvent::create(['attempt_id' => $attemptId, 'event_type' => 'resumed']);

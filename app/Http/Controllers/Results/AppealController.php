@@ -9,6 +9,7 @@ use App\Models\Exam;
 use App\Models\ExamRegistration;
 use App\Models\Result;
 use App\Services\AppealService;
+use App\Services\TabAwayService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -47,7 +48,7 @@ class AppealController extends Controller
         ]);
     }
 
-    public function show(Request $request, Appeal $appeal): View
+    public function show(Request $request, Appeal $appeal, TabAwayService $tabAway): View
     {
         $appeal->load(['exam.sections', 'registration', 'reviewer', 'decider', 'raiser', 'corrections.question']);
 
@@ -56,7 +57,8 @@ class AppealController extends Controller
         $attempt = $result?->attempt;
 
         $events = $attempt ? AttemptEvent::where('attempt_id', $attempt->id)->get() : collect();
-        $away = $events->where('event_type', 'tab_hidden')->sum(fn ($e) => (int) ($e->meta['away_seconds'] ?? 0));
+        // Each absence timed by the server, the same figures the attempt page shows
+        $away = $attempt ? array_sum(array_column($tabAway->absences($attempt), 'seconds')) : 0;
 
         return view('results.appeals.show', [
             'appeal' => $appeal,
