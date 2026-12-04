@@ -2,6 +2,7 @@
 
 use App\Support\Settings;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Vite;
 use Tests\TestCase;
 
 /*
@@ -18,6 +19,15 @@ use Tests\TestCase;
 pest()->extend(TestCase::class)
  // ->use(RefreshDatabase::class)
     ->in('Feature');
+
+pest()->extend(TestCase::class)
+    ->use(RefreshDatabase::class)
+    ->beforeEach(function () {
+        // Use the built assets (npm run build) even while `composer run dev` is running,
+        // because the test browser cannot reach the Vite dev server
+        Vite::useHotFile(storage_path('framework/no-vite-hot-file-in-browser-tests'));
+    })
+    ->in('Browser');
 
 /*
 |--------------------------------------------------------------------------
