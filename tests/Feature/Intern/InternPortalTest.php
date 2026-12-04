@@ -819,3 +819,81 @@ it('connects to R2 with the S3 driver', function () {
 
     expect(Storage::disk('r2')->getAdapter())->toBeInstanceOf(AwsS3V3Adapter::class);
 });
+
+it('asks the applicant to upload again any file that was lost, and does not count it', function () {
+    useR2();
+    $a = applicant(openIntake(), ['passport_path' => 'applicants/x/passport-gone.png', 'passport_size_bytes' => 10]);
+    Storage::disk('r2')->put('applicants/x/kept.pdf', 'pdf');
+    ApplicantDocument::create(['applicant_id' => $a->id, 'label' => 'Degree certificate', 'original_name' => 'kept.pdf', 'path' => 'applicants/x/kept.pdf']);
+    ApplicantDocument::create(['applicant_id' => $a->id, 'label' => 'NYSC certificate', 'original_name' => 'nysc.pdf', 'path' => 'applicants/x/gone.pdf']);
+
+    expect($a->fresh()->profileIsComplete())->toBeFalse();
+
+    $this->actingAs($a, 'applicant')->get(route('intern.profile.edit'))->assertOk()
+        ->assertSee('Please upload these files again')->assertSee('Passport photograph')->assertSee('NYSC certificate')
+        ->assertSee('You still need to upload 1 more document');
+
+    expect($a->fresh()->passport_path)->toBeNull()
+        ->and($a->fresh()->documents->pluck('label')->all())->toBe(['Degree certificate']);
+
+    // The notice stays on a reload, and goes once new files are uploaded
+    $this->actingAs($a, 'applicant')->get(route('intern.profile.edit'))->assertSee('NYSC certificate');
+    $this->actingAs($a, 'applicant')->put(route('intern.profile.update'), profileFields($a, ['passport' => pngFile(), 'documents' => [docRow('nysc.pdf', 'NYSC certificate')]]))
+        ->assertSessionHasNoErrors();
+    $this->actingAs($a, 'applicant')->get(route('intern.profile.edit'))->assertDontSee('Please upload these files again');
+
+    expect($a->fresh()->profileIsComplete())->toBeTrue();
+});
+
+it('shows officers which files are lost and fills in the return note', function () {
+    useR2();
+    $a = submittedApplicant(openIntake(), discipline());
+    Storage::disk('r2')->put('applicants/x/doc0.pdf', 'pdf');
+
+    $this->actingAs(officer())->get(route('officer.applicants.show', $a))->assertOk()
+        ->assertSee('2 files are no longer stored: Passport photograph, Statement of result.')
+        ->assertSee('Return the application for correction')
+        ->assertSee('Please upload these files again, as we could not keep them: Passport photograph, Statement of result.')
+        ->assertSee('(1 of at least', false);
+
+    Storage::disk('r2')->put('applicants/x/passport.jpg', 'jpg');
+    Storage::disk('r2')->put('applicants/x/doc1.pdf', 'pdf');
+    $this->actingAs(officer())->get(route('officer.applicants.show', $a))->assertDontSee('no longer stored');
+});
+
+it('lets an officer download all of an applicant\'s stored files as one ZIP, and audits it', function () {
+    useR2();
+    $a = submittedApplicant(openIntake(), discipline());
+    Storage::disk('r2')->put('applicants/x/passport.jpg', 'photo');
+    Storage::disk('r2')->put('applicants/x/doc0.pdf', 'degree');
+    ApplicantDocument::create(['applicant_id' => $a->id, 'label' => 'Licence / 2026: copy', 'original_name' => 'lic.pdf', 'path' => 'applicants/x/lic.pdf']);
+    Storage::disk('r2')->put('applicants/x/lic.pdf', 'licence');
+
+    $response = $this->actingAs(officer())->get(route('officer.applicants.download', $a))->assertOk()
+        ->assertDownload(str_replace('/', '-', $a->application_number).' documents.zip');
+
+    $zip = new ZipArchive;
+    $zip->open($response->baseResponse->getFile()->getPathname());
+    $names = collect(range(0, $zip->numFiles - 1))->map(fn ($i) => $zip->getNameIndex($i))->sort()->values()->all();
+
+    expect($names)->toBe(['00 Passport photograph.jpg', '01 Degree certificate.pdf', '02 Licence 2026 copy.pdf'])
+        ->and($zip->getFromName('02 Licence 2026 copy.pdf'))->toBe('licence');
+    $zip->close();
+
+    expect(AuditLog::where('action', 'officer.applicants.documents_downloaded')->where('subject_label', $a->application_number)->exists())->toBeTrue();
+});
+
+it('says so when none of the applicant\'s files are stored, instead of an empty ZIP', function () {
+    useR2();
+    $a = submittedApplicant(openIntake(), discipline());
+
+    $this->actingAs(officer())->get(route('officer.applicants.download', $a))
+        ->assertRedirect(route('officer.applicants.show', $a))
+        ->assertSessionHas('error', fn ($m) => str_contains($m, 'nothing to download'));
+});
+
+it('keeps applicants out of the officer ZIP download', function () {
+    $a = submittedApplicant(openIntake(), discipline());
+
+    $this->actingAs($a, 'applicant')->get(route('officer.applicants.download', $a))->assertRedirect();
+});

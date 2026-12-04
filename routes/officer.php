@@ -76,6 +76,7 @@ Route::prefix('officer')
 
         Route::get('applicants', [ApplicantReviewController::class, 'index'])->name('applicants.index');
         Route::get('applicants/{applicant}', [ApplicantReviewController::class, 'show'])->name('applicants.show');
+        Route::get('applicants/{applicant}/download', [ApplicantReviewController::class, 'download'])->name('applicants.download');
         Route::get('applicants/{applicant}/documents/{kind}', [ApplicantReviewController::class, 'document'])->name('applicants.documents');
         Route::get('applicants/{applicant}/documents/file/{document}', [ApplicantReviewController::class, 'documentFile'])->name('applicants.documents.file');
         Route::post('applicants/{applicant}/approve', [ApplicantReviewController::class, 'approve'])->name('applicants.approve');

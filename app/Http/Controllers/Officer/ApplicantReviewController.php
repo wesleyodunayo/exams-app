@@ -16,8 +16,11 @@ use App\Support\MailGate;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\StreamedResponse;
+use ZipArchive;
 
 class ApplicantReviewController extends Controller
 {
@@ -54,11 +57,80 @@ class ApplicantReviewController extends Controller
 
         $registration = $applicant->registrations()->with(['exam', 'examSession'])->latest('id')->first();
 
+        // Files whose record survived but whose contents did not (the host wiped its disk)
+        $missing = $applicant->documents->reject->isStored()->map->displayName()->values()->all();
+
+        if (filled($applicant->passport_path) && ! $applicant->passportIsStored()) {
+            array_unshift($missing, 'Passport photograph');
+        }
+
         return view('officer.applicants.show', [
             'applicant' => $applicant,
             'registration' => $registration,
             'exam' => $this->examFor($applicant),
+            'missing' => $missing,
         ]);
+    }
+
+    /** Every file the applicant uploaded, in one ZIP, so the office can keep its own copy. */
+    public function download(Applicant $applicant): BinaryFileResponse|RedirectResponse
+    {
+        $files = [];
+
+        if (filled($applicant->passport_path) && $applicant->passportIsStored()) {
+            $files['00 Passport photograph.'.$this->extension($applicant->passport_path)] = $applicant->passport_path;
+        }
+
+        foreach ($applicant->documents->filter->isStored()->values() as $i => $document) {
+            $files[sprintf('%02d %s.%s', $i + 1, $this->safeName($document->displayName()), $this->extension($document->path))] = $document->path;
+        }
+
+        if ($files === []) {
+            return $this->back($applicant, 'error', 'None of this applicant\'s files are stored any more, so there is nothing to download. Return the application so they can upload them again.');
+        }
+
+        $zipPath = tempnam(sys_get_temp_dir(), 'applicant-zip-');
+        $zip = new ZipArchive;
+        $zip->open($zipPath, ZipArchive::OVERWRITE);
+        $parts = [];
+
+        // Copy each file to a local temporary file first: the documents disk may be remote
+        foreach ($files as $name => $path) {
+            $parts[] = $part = tempnam(sys_get_temp_dir(), 'applicant-doc-');
+            $stream = DocumentStorage::disk()->readStream($path);
+            file_put_contents($part, $stream);
+            fclose($stream);
+            $zip->addFile($part, $name);
+        }
+
+        $zip->close();
+        array_map(unlink(...), $parts);
+
+        Audit::record('officer.applicants.documents_downloaded', 'interns', 'Downloaded an intern\'s documents · '.$applicant->application_number, [
+            'subject_type' => 'applicant',
+            'subject_id' => $applicant->id,
+            'subject_label' => $applicant->application_number,
+            'meta' => ['files' => count($files)],
+        ]);
+
+        return response()->download($zipPath, str_replace('/', '-', $applicant->application_number).' documents.zip', [
+            'Content-Type' => 'application/zip',
+            'Cache-Control' => 'private, no-store',
+        ])->deleteFileAfterSend();
+    }
+
+    private function extension(string $path): string
+    {
+        return strtolower(pathinfo($path, PATHINFO_EXTENSION)) ?: 'bin';
+    }
+
+    /** A label the applicant typed, made safe to use as a file name inside the ZIP. */
+    private function safeName(string $name): string
+    {
+        $name = trim(preg_replace('/[^\pL\pN ._()-]+/u', ' ', $name) ?? '');
+        $name = trim(preg_replace('/\s+/', ' ', $name) ?? '', ' .');
+
+        return Str::limit($name, 80, '') ?: 'Document';
     }
 
     public function document(Applicant $applicant, string $kind): StreamedResponse

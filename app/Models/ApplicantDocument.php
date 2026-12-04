@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\DocumentStorage;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -20,6 +21,14 @@ class ApplicantDocument extends Model
     {
         return filled($this->label) ? $this->label : $this->original_name;
     }
+
+    /** Whether the file itself is still in storage (the record can outlive it). Checked once per model. */
+    public function isStored(): bool
+    {
+        return $this->storedCache ??= filled($this->path) && DocumentStorage::disk()->exists($this->path);
+    }
+
+    private ?bool $storedCache = null;
 
     public function isPdf(): bool
     {

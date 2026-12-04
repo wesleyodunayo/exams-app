@@ -20,6 +20,16 @@
         </div>
     @endif
 
+    @if ($lostFiles)
+        <div class="mt-4 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-200" role="alert" data-lost-files>
+            <div class="font-semibold">Please upload {{ count($lostFiles) === 1 ? 'this file' : 'these files' }} again</div>
+            <p class="mt-1">We could not keep {{ count($lostFiles) === 1 ? 'a file' : 'some files' }} you uploaded earlier. This was not your fault. Upload {{ count($lostFiles) === 1 ? 'it' : 'them' }} again below:</p>
+            <ul class="mt-1 list-disc pl-5">
+                @foreach ($lostFiles as $name)<li>{{ $name }}</li>@endforeach
+            </ul>
+        </div>
+    @endif
+
     @if ($errors->any())
         <div class="mt-4 rounded-lg border border-red-300 bg-red-50 px-3.5 py-2.5 text-sm text-red-700 dark:border-red-800 dark:bg-red-950 dark:text-red-300" role="alert">{{ $errors->first() }}</div>
     @endif

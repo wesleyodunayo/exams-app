@@ -26,8 +26,14 @@ class ProfileController extends Controller
             return redirect()->route('intern.dashboard');
         }
 
+        // A file can vanish while its record stays (the host wiped its disk): ask for it again, and keep
+        // saying what was lost until the application goes in
+        $lost = array_values(array_unique([...$request->session()->get('lost_files', []), ...$applicant->clearLostFiles()]));
+        $request->session()->put('lost_files', $lost);
+
         return view('intern.profile', [
             'applicant' => $applicant->load('documents'),
+            'lostFiles' => $lost,
             'disciplines' => $this->disciplines(),
             'minDocuments' => Applicant::minDocuments(),
         ]);
@@ -55,6 +61,7 @@ class ProfileController extends Controller
         }
 
         $applicant->forceFill(['status' => 'submitted', 'submitted_at' => now()])->save();
+        $request->session()->forget('lost_files');
 
         return redirect()->route('intern.dashboard')->with('status', 'Your application was submitted. We will review your documents.');
     }
@@ -137,6 +144,11 @@ class ProfileController extends Controller
         }
 
         $applicant->update($fields);
+
+        // New files are the answer to a "please upload again" notice; anything still short shows as missing documents
+        if ($uploads->isNotEmpty() || $request->hasFile('passport')) {
+            $request->session()->forget('lost_files');
+        }
     }
 
     /** Files go on the private documents disk (see DocumentStorage) and are only served through the portals. */

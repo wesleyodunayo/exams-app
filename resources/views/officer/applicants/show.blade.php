@@ -35,10 +35,34 @@
             <p class="mt-4 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-200"><b>Note to applicant:</b> {{ $applicant->review_note }}</p>
         @endif
 
+        @if ($missing)
+            <div class="mt-4 rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800 dark:border-red-800 dark:bg-red-950 dark:text-red-300" role="alert" data-missing-files>
+                <p class="font-semibold">{{ count($missing) === 1 ? 'A file is' : count($missing).' files are' }} no longer stored: {{ implode(', ', $missing) }}.</p>
+                <p class="mt-1">
+                    @if ($applicant->status === 'submitted')
+                        Return the application for correction so the applicant can upload {{ count($missing) === 1 ? 'it' : 'them' }} again. The note below is filled in for you.
+                    @elseif ($applicant->canEditProfile())
+                        The applicant will be asked to upload {{ count($missing) === 1 ? 'it' : 'them' }} again when they next open their details.
+                    @else
+                        The applicant can no longer change their application, so ask them for a copy directly.
+                    @endif
+                </p>
+            </div>
+        @endif
+
+        @if ($applicant->passport_path || $applicant->documents->isNotEmpty())
+            <div class="mt-5 flex flex-wrap items-center gap-3">
+                <a href="{{ route('officer.applicants.download', $applicant) }}" class="btn btn-outline btn-sm">Download all files (ZIP)</a>
+                <span class="text-xs text-slate-500 dark:text-slate-400">Keep a copy for your records. Uploaded files can be lost when the site is updated.</span>
+            </div>
+        @endif
+
         <div class="mt-5 grid gap-5 sm:grid-cols-2">
             <div>
                 <h3 class="mb-2 text-sm font-semibold">Passport photograph</h3>
-                @if ($applicant->passport_path)
+                @if ($applicant->passport_path && in_array('Passport photograph', $missing, true))
+                    <p class="text-sm font-semibold text-red-700 dark:text-red-400">No longer stored.</p>
+                @elseif ($applicant->passport_path)
                     <a href="{{ route('officer.applicants.documents', [$applicant, 'passport']) }}" target="_blank">
                         <img src="{{ route('officer.applicants.documents', [$applicant, 'passport']) }}" alt="Passport photograph of {{ $applicant->full_name }}" class="max-h-64 rounded-lg border border-slate-200 dark:border-slate-600">
                     </a>
@@ -47,11 +71,13 @@
                 @endif
             </div>
             <div>
-                <h3 class="mb-2 text-sm font-semibold">Credentials and supporting documents <span class="font-normal text-slate-500">({{ $applicant->documents->count() }} of at least {{ \App\Models\Applicant::minDocuments() }})</span></h3>
+                <h3 class="mb-2 text-sm font-semibold">Credentials and supporting documents <span class="font-normal text-slate-500">({{ $applicant->documents->filter->isStored()->count() }} of at least {{ \App\Models\Applicant::minDocuments() }})</span></h3>
                 @forelse ($applicant->documents as $doc)
                     <div class="mb-3">
                         <p class="mb-1 text-sm font-semibold">{{ $doc->displayName() }}@if ($doc->label && $doc->label !== $doc->original_name) <span class="font-normal text-slate-500">· {{ $doc->original_name }}</span>@endif</p>
-                        @if ($doc->isPdf())
+                        @if (! $doc->isStored())
+                            <p class="text-sm font-semibold text-red-700 dark:text-red-400">No longer stored.</p>
+                        @elseif ($doc->isPdf())
                             <a href="{{ route('officer.applicants.documents.file', [$applicant, $doc]) }}" target="_blank" class="{{ $link }}">Open the PDF</a>
                         @else
                             <a href="{{ route('officer.applicants.documents.file', [$applicant, $doc]) }}" target="_blank">
@@ -84,7 +110,7 @@
             <form method="POST" action="{{ route('officer.applicants.return', $applicant) }}" class="mt-5">
                 @csrf
                 <label for="note-return" class="mb-1 block text-sm font-semibold">Return for correction</label>
-                <textarea id="note-return" name="note" rows="3" required maxlength="1000" placeholder="What does the applicant need to fix?" class="{{ $input }}"></textarea>
+                <textarea id="note-return" name="note" rows="3" required maxlength="1000" placeholder="What does the applicant need to fix?" class="{{ $input }}">{{ $missing ? 'Please upload these files again, as we could not keep them: '.implode(', ', $missing).'.' : '' }}</textarea>
                 <button type="submit" class="mt-2 w-full rounded-lg border border-blue-700 px-5 py-2 font-semibold text-blue-700 hover:bg-blue-50 dark:border-blue-400 dark:text-blue-400 dark:hover:bg-slate-700">Return to applicant</button>
             </form>
 

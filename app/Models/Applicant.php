@@ -3,6 +3,8 @@
 namespace App\Models;
 
 use App\Mail\ApplicantOtpMail;
+use App\Support\DocumentStorage;
+use App\Support\Settings;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -29,17 +31,17 @@ class Applicant extends Authenticatable
 
     public static function otpMinutes(): int
     {
-        return \App\Support\Settings::int('intern.otp_minutes');
+        return Settings::int('intern.otp_minutes');
     }
 
     public static function otpMaxAttempts(): int
     {
-        return \App\Support\Settings::int('intern.otp_max_attempts');
+        return Settings::int('intern.otp_max_attempts');
     }
 
     public static function otpResendSeconds(): int
     {
-        return \App\Support\Settings::int('intern.otp_resend_seconds');
+        return Settings::int('intern.otp_resend_seconds');
     }
 
     protected $guarded = [];
@@ -109,7 +111,7 @@ class Applicant extends Authenticatable
     /** The most credentials and supporting documents one applicant may upload. */
     public const MAX_DOCUMENTS = 8;
 
-    public function documents(): \Illuminate\Database\Eloquent\Relations\HasMany
+    public function documents(): HasMany
     {
         return $this->hasMany(ApplicantDocument::class)->orderBy('id');
     }
@@ -117,13 +119,47 @@ class Applicant extends Authenticatable
     /** How many documents the applicant must upload before they can submit (a system setting). */
     public static function minDocuments(): int
     {
-        return \App\Support\Settings::int('intern.min_documents');
+        return Settings::int('intern.min_documents');
     }
 
+    /** Only files still in storage count: on a host that wipes its disk, a record can outlive its file. */
     public function profileIsComplete(): bool
     {
-        return $this->exam_category_id && $this->phone && $this->passport_path
-            && $this->documents()->count() >= self::minDocuments();
+        return $this->exam_category_id && $this->phone && $this->passportIsStored()
+            && $this->documents->filter->isStored()->count() >= self::minDocuments();
+    }
+
+    public function passportIsStored(): bool
+    {
+        return filled($this->passport_path) && DocumentStorage::disk()->exists($this->passport_path);
+    }
+
+    /**
+     * Forget files whose records survived but whose contents did not, so the applicant is asked for them again.
+     *
+     * @return list<string> what was lost, named as the applicant knows it
+     */
+    public function clearLostFiles(): array
+    {
+        $lost = [];
+
+        if (filled($this->passport_path) && ! $this->passportIsStored()) {
+            $this->forceFill(['passport_path' => null, 'passport_size_bytes' => 0])->save();
+            $lost[] = 'Passport photograph';
+        }
+
+        foreach ($this->documents as $document) {
+            if (! $document->isStored()) {
+                $lost[] = $document->displayName();
+                $document->delete();
+            }
+        }
+
+        if ($lost !== []) {
+            $this->unsetRelation('documents');
+        }
+
+        return $lost;
     }
 
     // ---- Application number ----

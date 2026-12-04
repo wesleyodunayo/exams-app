@@ -28,7 +28,7 @@ final class AuditCatalog
         'staff.deactivated', 'staff.password_reset', 'auth.failed', 'candidate.locked', 'candidate.results_code_failed', 'candidate.results_pin_locked', 'audit.export', 'admin.settings.update',
         'bank.questions.destroy', 'bank.questions.delete-selected', 'officer.exams.reopen', 'officer.exams.sittings.destroy',
         'officer.applicants.reject', 'bank.questions.retire', 'intern.email_verified_by_staff', 'results.penalty_waived',
-        'appeal.rescored', 'appeal.key_corrected',
+        'appeal.rescored', 'appeal.key_corrected', 'officer.applicants.documents_downloaded',
     ];
 
     /** Staff actions captured from the request: route name => [category, what happened]. */
