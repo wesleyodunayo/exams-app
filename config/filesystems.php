@@ -16,6 +16,14 @@ return [
     'default' => env('FILESYSTEM_DISK', 'local'),
 
     /*
+    | Where intern applicants' passport photos and documents are kept (see App\Support\DocumentStorage).
+    | "local" for development. On Render the container's own disk is wiped on every deploy,
+    | so set DOCUMENTS_DISK=r2 there and fill in the R2_* values below.
+    */
+
+    'documents_disk' => env('DOCUMENTS_DISK', 'local'),
+
+    /*
     |--------------------------------------------------------------------------
     | Filesystem Disks
     |--------------------------------------------------------------------------
@@ -57,6 +65,20 @@ return [
             'endpoint' => env('AWS_ENDPOINT'),
             'use_path_style_endpoint' => env('AWS_USE_PATH_STYLE_ENDPOINT', false),
             'throw' => false,
+            'report' => false,
+        ],
+
+        // Cloudflare R2 (S3-compatible). Private: files are only ever served through the app, never by a public link.
+        'r2' => [
+            'driver' => 's3',
+            'key' => env('R2_ACCESS_KEY_ID'),
+            'secret' => env('R2_SECRET_ACCESS_KEY'),
+            'region' => 'auto',
+            'bucket' => env('R2_BUCKET'),
+            'endpoint' => env('R2_ENDPOINT'),   // https://<account id>.r2.cloudflarestorage.com
+            'use_path_style_endpoint' => true,
+            'visibility' => 'private',
+            'throw' => true,    // a failed upload must be an error, not a missing file found later
             'report' => false,
         ],
 

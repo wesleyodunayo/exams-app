@@ -11,13 +11,13 @@ use App\Models\ExamRegistration;
 use App\Models\Intake;
 use App\Models\RegistrationLog;
 use App\Support\Audit;
+use App\Support\DocumentStorage;
 use App\Support\MailGate;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\View\View;
-use Symfony\Component\HttpFoundation\BinaryFileResponse;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class ApplicantReviewController extends Controller
 {
@@ -61,22 +61,19 @@ class ApplicantReviewController extends Controller
         ]);
     }
 
-    public function document(Applicant $applicant, string $kind): BinaryFileResponse
+    public function document(Applicant $applicant, string $kind): StreamedResponse
     {
         abort_unless($kind === 'passport', 404);
 
-        $path = $applicant->passport_path;
-        abort_unless($path && Storage::disk('local')->exists($path), 404);
-
-        return response()->file(Storage::disk('local')->path($path));
+        return DocumentStorage::serve($applicant->passport_path);
     }
 
     /** One of the applicant's credentials or supporting documents. */
-    public function documentFile(Applicant $applicant, ApplicantDocument $document): BinaryFileResponse
+    public function documentFile(Applicant $applicant, ApplicantDocument $document): StreamedResponse
     {
-        abort_unless($document->applicant_id === $applicant->id && Storage::disk('local')->exists($document->path), 404);
+        abort_unless($document->applicant_id === $applicant->id, 404);
 
-        return response()->file(Storage::disk('local')->path($document->path));
+        return DocumentStorage::serve($document->path, $document->original_name);
     }
 
     /**

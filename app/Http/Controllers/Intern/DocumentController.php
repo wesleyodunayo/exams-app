@@ -4,31 +4,27 @@ namespace App\Http\Controllers\Intern;
 
 use App\Http\Controllers\Controller;
 use App\Models\ApplicantDocument;
+use App\Support\DocumentStorage;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Storage;
-use Symfony\Component\HttpFoundation\BinaryFileResponse;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class DocumentController extends Controller
 {
     /** An applicant can open only their own passport photo. */
-    public function show(Request $request, string $kind): BinaryFileResponse
+    public function show(Request $request, string $kind): StreamedResponse
     {
         abort_unless($kind === 'passport', 404);
 
-        $path = $request->user('applicant')->passport_path;
-
-        abort_unless($path && Storage::disk('local')->exists($path), 404);
-
-        return response()->file(Storage::disk('local')->path($path));
+        return DocumentStorage::serve($request->user('applicant')->passport_path);
     }
 
     /** An applicant can open only their own credentials and supporting documents. */
-    public function file(Request $request, ApplicantDocument $document): BinaryFileResponse
+    public function file(Request $request, ApplicantDocument $document): StreamedResponse
     {
-        abort_unless($document->applicant_id === $request->user('applicant')->id && Storage::disk('local')->exists($document->path), 404);
+        abort_unless($document->applicant_id === $request->user('applicant')->id, 404);
 
-        return response()->file(Storage::disk('local')->path($document->path));
+        return DocumentStorage::serve($document->path, $document->original_name);
     }
 
     /** Remove one of their own documents, while the application can still be changed. */
@@ -39,7 +35,7 @@ class DocumentController extends Controller
         abort_unless($document->applicant_id === $applicant->id, 404);
         abort_unless($applicant->canEditProfile(), 403, 'Your application can no longer be changed.');
 
-        Storage::disk('local')->delete($document->path);
+        DocumentStorage::disk()->delete($document->path);
         $document->delete();
 
         return redirect()->route('intern.profile.edit')->with('status', 'Document removed.');

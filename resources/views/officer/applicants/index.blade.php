@@ -12,6 +12,18 @@
 <h1 class="text-2xl font-bold">Intern applicants</h1>
 <p class="mb-4 text-sm text-slate-500 dark:text-slate-400">Check each applicant's documents, then approve, reject with a reason, or return for correction.</p>
 
+@php($used = \App\Support\DocumentStorage::usedBytes())
+@php($limit = \App\Support\DocumentStorage::limitBytes())
+<div class="mb-4 max-w-md text-sm" data-storage-meter>
+    <div class="flex items-baseline justify-between gap-3"><span class="text-slate-500 dark:text-slate-400">Document storage used</span><b class="tabular-nums">{{ \App\Support\DocumentStorage::human($used) }} of {{ \App\Support\DocumentStorage::human($limit) }}</b></div>
+    <div class="mt-1.5"><x-meter :value="$used" :max="max(1, $limit)" :tone="$used >= $limit * 0.9 ? 'warn' : null" label="Document storage used" /></div>
+    @if ($used >= $limit)
+        <p class="mt-1.5 font-semibold text-red-700 dark:text-red-400">Storage is full, so applicants cannot upload. Raise "Document storage limit" in System settings only if your storage plan allows it.</p>
+    @elseif ($used >= $limit * 0.9)
+        <p class="mt-1.5 text-amber-800 dark:text-amber-300">Storage is nearly full. Uploads stop at the limit.</p>
+    @endif
+</div>
+
 <nav class="mb-4 flex flex-wrap gap-1 text-sm font-semibold" aria-label="Status">
     @foreach ($tabs as $key => $label)
         <a href="{{ route('officer.applicants.index', array_merge(request()->except('page'), ['status' => $key])) }}"

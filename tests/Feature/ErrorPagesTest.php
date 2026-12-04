@@ -1,12 +1,22 @@
 <?php
 
+use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Route;
 
 uses(RefreshDatabase::class);
 
 it('shows a branded 404 page', function () {
-    $this->get('/no-such-page')->assertNotFound()->assertSee('We can’t find that page')->assertSee('ExamSphere')->assertSee('Go to the start page');
+    $this->get('/no-such-page')->assertNotFound()->assertSee('We can’t find that page')->assertSee('ExamSphere')->assertSee('Go to the start page')
+        ->assertSee('The link may be old or mistyped');
+});
+
+it('shows the reason on a 404 when one was given, and never a technical message', function () {
+    Route::get('/_gone', fn () => abort(404, 'This file is no longer stored.'));
+    Route::get('/_model/{id}', fn (string $id) => User::findOrFail($id));
+
+    $this->get('/_gone')->assertNotFound()->assertSee('This file is no longer stored.')->assertDontSee('The link may be old');
+    $this->get('/_model/999')->assertNotFound()->assertSee('The link may be old or mistyped')->assertDontSee('No query results');
 });
 
 it('shows a calm expired-session page that tells candidates their answers are safe', function () {

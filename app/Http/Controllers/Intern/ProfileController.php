@@ -6,13 +6,14 @@ use App\Http\Controllers\Controller;
 use App\Models\Applicant;
 use App\Models\ApplicantDocument;
 use App\Models\ExamCategory;
+use App\Support\DocumentStorage;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
-use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
-use Illuminate\Validation\ValidationException;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 class ProfileController extends Controller
@@ -108,10 +109,21 @@ class ProfileController extends Controller
             throw ValidationException::withMessages(['documents' => 'You can upload at most '.Applicant::MAX_DOCUMENTS.' documents. Remove one before adding another.']);
         }
 
+        // Free storage has a hard ceiling: refuse new files before it is reached (a replaced passport frees its old size)
+        $incoming = $uploads->sum(fn ($u) => $u['file']->getSize())
+            + ($request->hasFile('passport') ? $request->file('passport')->getSize() - (int) $applicant->passport_size_bytes : 0);
+
+        if ($incoming > 0 && ! DocumentStorage::hasRoomFor($incoming)) {
+            throw ValidationException::withMessages([
+                ($uploads->isNotEmpty() ? 'documents' : 'passport') => 'Uploads are paused because document storage is full. Please contact the exam office.',
+            ]);
+        }
+
         $fields = collect($data)->except(['passport', 'documents'])->all();
 
         if ($request->hasFile('passport')) {
             $fields['passport_path'] = $this->store($applicant, $request->file('passport'), 'passport', $applicant->passport_path);
+            $fields['passport_size_bytes'] = $request->file('passport')->getSize();
         }
 
         foreach ($uploads as $upload) {
@@ -119,32 +131,29 @@ class ProfileController extends Controller
                 'applicant_id' => $applicant->id,
                 'label' => $upload['label'],
                 'original_name' => Str::limit($upload['file']->getClientOriginalName(), 240, ''),
-                'path' => $upload['file']->storeAs(
-                    'applicants/'.$applicant->id,
-                    'doc-'.Str::random(16).'.'.strtolower($upload['file']->getClientOriginalExtension()),
-                    'local',
-                ),
+                'path' => $this->store($applicant, $upload['file'], 'doc'),
+                'size_bytes' => $upload['file']->getSize(),
             ]);
         }
 
         $applicant->update($fields);
     }
 
-    /** Files go on the private disk and are only served through the portal. */
-    private function store(Applicant $applicant, UploadedFile $file, string $kind, ?string $old): string
+    /** Files go on the private documents disk (see DocumentStorage) and are only served through the portals. */
+    private function store(Applicant $applicant, UploadedFile $file, string $kind, ?string $old = null): string
     {
         if ($old) {
-            Storage::disk('local')->delete($old);
+            DocumentStorage::disk()->delete($old);
         }
 
         return $file->storeAs(
             'applicants/'.$applicant->id,
-            $kind.'-'.now()->timestamp.'.'.$file->getClientOriginalExtension(),
-            'local',
+            $kind.'-'.Str::random(16).'.'.strtolower($file->getClientOriginalExtension()),
+            DocumentStorage::name(),
         );
     }
 
-    /** @return \Illuminate\Support\Collection<int, ExamCategory> */
+    /** @return Collection<int, ExamCategory> */
     private function disciplines()
     {
         return ExamCategory::where('kind', 'intern_discipline')->where('is_active', true)->orderBy('name')->get();

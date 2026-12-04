@@ -102,6 +102,10 @@ return [
         ],
 
         // ---- Interns
+        'intern.document_storage_limit_mb' => [
+            'group' => 'interns', 'label' => 'Document storage limit', 'unit' => 'MB', 'default' => 9000, 'min' => 100, 'max' => 1000000,
+            'help' => 'New passport photos and documents are refused once all applicants\' files together reach this size. Cloudflare R2\'s free plan holds 10 GB (10240 MB) and has no spending cap, so keep this below it to stay free.',
+        ],
         'intern.otp_minutes' => [
             'group' => 'interns', 'label' => 'An emailed verification code lasts', 'unit' => 'minutes', 'default' => 15, 'min' => 5, 'max' => 60,
             'help' => '',

@@ -17,6 +17,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
+use League\Flysystem\AwsS3V3\AwsS3V3Adapter;
 
 uses(RefreshDatabase::class);
 
@@ -721,4 +722,100 @@ it('keeps staff verification for super admins and exam officers, and only while 
     $this->actingAs(officer())->get(route('officer.applicants.show', $a))->assertOk()->assertDontSee('Mark email verified');
     $this->actingAs(officer())->post(route('officer.applicants.verify-email', $a), ['reason' => 'Checked'])->assertSessionHas('error');
     expect($a->fresh()->hasVerifiedEmail())->toBeFalse();
+});
+
+// ---- Where the files are kept (R2 on Render)
+
+/** Point applicant files at a fake R2 bucket, as DOCUMENTS_DISK=r2 does on Render. */
+function useR2(): void
+{
+    config(['filesystems.documents_disk' => 'r2']);
+    Storage::fake('r2');
+    Storage::fake('local');
+}
+
+it('keeps passport photos and documents in R2 when it is chosen, and nothing on the server', function () {
+    useR2();
+    $a = applicant(openIntake());
+
+    $this->actingAs($a, 'applicant')->put(route('intern.profile.update'), profileFields($a, [
+        'passport' => pngFile(),
+        'documents' => [docRow('degree.pdf', 'Degree certificate')],
+    ]))->assertRedirect(route('intern.profile.edit'));
+
+    $a->refresh();
+    $doc = $a->documents->first();
+    Storage::disk('r2')->assertExists([$a->passport_path, $doc->path]);
+    expect(Storage::disk('local')->allFiles())->toBe([])
+        ->and($doc->size_bytes)->toBe(100 * 1024)
+        ->and($a->passport_size_bytes)->toBeGreaterThan(0);
+
+    // Both the applicant and the officer open them through the app, never cached
+    $this->actingAs($a, 'applicant')->get(route('intern.documents.file', $doc))->assertOk()
+        ->assertHeader('Cache-Control', 'no-store, private');
+    $this->actingAs($a, 'applicant')->get(route('intern.documents.show', 'passport'))->assertOk();
+    $this->actingAs(officer())->get(route('officer.applicants.documents.file', [$a, $doc]))->assertOk();
+
+    // Removing a document removes the file from R2 too
+    $this->actingAs($a, 'applicant')->delete(route('intern.documents.destroy', $doc));
+    Storage::disk('r2')->assertMissing($doc->path);
+});
+
+it('replaces the old passport photo in R2 rather than keeping both', function () {
+    useR2();
+    $a = applicant(openIntake());
+
+    $this->actingAs($a, 'applicant')->put(route('intern.profile.update'), profileFields($a, ['passport' => pngFile('one.png')]));
+    $first = $a->fresh()->passport_path;
+    $this->actingAs($a, 'applicant')->put(route('intern.profile.update'), profileFields($a, ['passport' => pngFile('two.png')]));
+
+    Storage::disk('r2')->assertMissing($first);
+    expect(Storage::disk('r2')->allFiles())->toHaveCount(1);
+});
+
+it('refuses new uploads once the storage limit is reached, keeping nothing', function () {
+    useR2();
+    app(Settings::class)->save(['intern.document_storage_limit_mb' => 100], null);
+    $earlier = applicant(openIntake());
+    ApplicantDocument::create(['applicant_id' => $earlier->id, 'original_name' => 'big.pdf', 'path' => 'applicants/x/big.pdf', 'size_bytes' => 100 * 1024 * 1024 - 50 * 1024]);
+    $a = applicant(openIntake());
+
+    $this->actingAs($a, 'applicant')->from(route('intern.profile.edit'))
+        ->put(route('intern.profile.update'), profileFields($a, ['documents' => [docRow('degree.pdf')]]))
+        ->assertSessionHasErrors(['documents' => 'Uploads are paused because document storage is full. Please contact the exam office.']);
+
+    expect($a->fresh()->documents)->toHaveCount(0)
+        ->and(Storage::disk('r2')->allFiles())->toBe([]);
+
+    // Saving the rest of the profile without a new file still works
+    $this->actingAs($a, 'applicant')->put(route('intern.profile.update'), array_merge(profileFields($a), ['surname' => 'Eze']))->assertSessionHasNoErrors();
+    expect($a->fresh()->surname)->toBe('Eze');
+});
+
+it('shows officers how full document storage is', function () {
+    useR2();
+    app(Settings::class)->save(['intern.document_storage_limit_mb' => 100], null);
+    $a = applicant(openIntake());
+    ApplicantDocument::create(['applicant_id' => $a->id, 'original_name' => 'big.pdf', 'path' => 'applicants/x/big.pdf', 'size_bytes' => 95 * 1024 * 1024]);
+
+    $this->actingAs(officer())->get(route('officer.applicants.index'))->assertOk()
+        ->assertSee('Document storage used')->assertSee('95 MB of 100 MB')->assertSee('Storage is nearly full');
+
+    ApplicantDocument::first()->update(['size_bytes' => 100 * 1024 * 1024]);
+    $this->actingAs(officer())->get(route('officer.applicants.index'))->assertSee('Storage is full, so applicants cannot upload');
+});
+
+it('says a file is gone rather than failing when it is no longer stored', function () {
+    useR2();
+    $a = applicant(openIntake());
+    $doc = ApplicantDocument::create(['applicant_id' => $a->id, 'original_name' => 'old.pdf', 'path' => 'applicants/x/wiped.pdf']);
+
+    $this->actingAs(officer())->get(route('officer.applicants.documents.file', [$a, $doc]))
+        ->assertNotFound()->assertSee('This file is no longer stored');
+});
+
+it('connects to R2 with the S3 driver', function () {
+    config(['filesystems.disks.r2.key' => 'key', 'filesystems.disks.r2.secret' => 'secret', 'filesystems.disks.r2.bucket' => 'documents', 'filesystems.disks.r2.endpoint' => 'https://account.r2.cloudflarestorage.com']);
+
+    expect(Storage::disk('r2')->getAdapter())->toBeInstanceOf(AwsS3V3Adapter::class);
 });
