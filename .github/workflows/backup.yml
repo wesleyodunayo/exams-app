@@ -1,0 +1,60 @@
+name: Nightly backup
+
+# Fetches an encrypted copy of the database every night and keeps it here for 30 days,
+# away from both Render and the database host.
+#
+# Setup, once:
+# 1. On Render, set BACKUP_PASSWORD (at least 12 characters; keep a copy somewhere safe, as
+#    without it no backup can be opened) and BACKUP_TOKEN (a long random string).
+# 2. In this GitHub repository, Settings > Secrets and variables > Actions:
+#    - Secrets: add BACKUP_TOKEN with the same value as on Render.
+#    - Variables: SITE_URL (already used by the keep-awake job).
+#
+# To get a backup: Actions tab > Nightly backup > a run > Artifacts. To open one, see
+# "php artisan exams:restore --help".
+#
+# This repository is public, so anyone signed in to GitHub can download these files. That is
+# why every backup is encrypted: without BACKUP_PASSWORD the file is unreadable.
+
+on:
+  schedule:
+    - cron: "15 1 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Fetch the backup
+        env:
+          SITE_URL: ${{ vars.SITE_URL }}
+          BACKUP_TOKEN: ${{ secrets.BACKUP_TOKEN }}
+        run: |
+          if [ -z "$SITE_URL" ] || [ -z "$BACKUP_TOKEN" ]; then
+            echo "::error::Set the SITE_URL variable and the BACKUP_TOKEN secret first (see the top of this file)."
+            exit 1
+          fi
+          name="examsphere-backup-$(date -u +%Y-%m-%d).esbackup"
+          # A sleeping site can take up to a minute to wake, and a large backup takes a while to build
+          curl --fail --silent --show-error --max-time 600 --retry 2 --retry-delay 30 \
+            --header "Authorization: Bearer $BACKUP_TOKEN" \
+            --output "$name" "${SITE_URL%/}/backup/pull"
+          # Every backup starts with the same marker; anything else is an error page, not a backup
+          if [ "$(head -c 9 "$name")" != "ESBACKUP1" ]; then
+            echo "::error::The site did not send a backup. Check BACKUP_PASSWORD and BACKUP_TOKEN on Render."
+            exit 1
+          fi
+          echo "Fetched $name ($(stat -c %s "$name") bytes)"
+          echo "BACKUP_FILE=$name" >> "$GITHUB_ENV"
+
+      - name: Keep it for 30 days
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.BACKUP_FILE }}
+          path: ${{ env.BACKUP_FILE }}
+          retention-days: 30
+          compression-level: 0
+          if-no-files-found: error

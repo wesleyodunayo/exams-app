@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Admin\SettingsController;
 use App\Http\Controllers\Admin\StaffAccountController;
+use App\Http\Controllers\BackupController;
 use App\Http\Middleware\EnsureStaffAccountReady;
 use App\Http\Middleware\EnsureStaffRole;
 use Illuminate\Support\Facades\Route;
@@ -24,4 +25,6 @@ Route::prefix('admin')
         Route::get('settings', [SettingsController::class, 'edit'])->name('settings.edit');
         Route::put('settings', [SettingsController::class, 'update'])->name('settings.update');
         Route::post('settings/reset', [SettingsController::class, 'reset'])->name('settings.reset');
+
+        Route::post('backup', [BackupController::class, 'download'])->middleware('throttle:10,60')->name('backup.download');
     });

@@ -48,4 +48,26 @@
 </form>
 
 <form method="POST" action="{{ route('admin.settings.reset') }}" id="reset-form">@csrf</form>
+
+<div class="mt-8 max-w-3xl" data-backup-panel>
+    <x-form-section title="Backups" hint="A full copy of the results, candidates, applications, questions and staff accounts, encrypted with the backup password.">
+        @if (\App\Support\DatabaseBackup::isConfigured())
+            <p class="text-sm {{ $muted }}">Download one after every exam and keep it off this server, for example on the office computer and a flash drive. The file can only be opened with the backup password, using <code>php artisan exams:restore</code>.</p>
+            <p class="mt-1 text-sm {{ $muted }}">
+                @if (filled(config('backup.token')))
+                    A copy is also fetched every night and kept on GitHub for 30 days (Actions tab, "Nightly backup").
+                @else
+                    Nightly copies are off. Set BACKUP_TOKEN on the server and on GitHub to turn them on.
+                @endif
+            </p>
+            <form method="POST" action="{{ route('admin.backup.download') }}" class="mt-4">
+                @csrf
+                <button type="submit" class="btn btn-outline">Download a backup</button>
+            </form>
+        @else
+            <p class="text-sm font-semibold text-amber-800 dark:text-amber-300">Backups are not set up yet.</p>
+            <p class="mt-1 text-sm {{ $muted }}">Set BACKUP_PASSWORD on the server (at least {{ \App\Support\DatabaseBackup::MIN_PASSWORD_LENGTH }} characters) and keep a copy of it somewhere safe. Without it, no backup can be opened.</p>
+        @endif
+    </x-form-section>
+</div>
 @endsection
