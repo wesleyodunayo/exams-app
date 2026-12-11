@@ -133,3 +133,17 @@ it('restores from the command line, and refuses a wrong password', function () {
         ->expectsOutputToContain('Restored the backup')->assertSuccessful();
     expect(ExamCategory::pluck('name')->all())->toBe(['From the backup']);
 });
+
+it('saves a backup from the command line', function () {
+    $folder = sys_get_temp_dir().DIRECTORY_SEPARATOR.'esbackup-test-'.uniqid();
+    mkdir($folder);
+
+    $this->artisan('exams:backup', ['--path' => $folder])->expectsOutputToContain('Saved')->assertSuccessful();
+    $files = glob($folder.DIRECTORY_SEPARATOR.'*.esbackup');
+    expect($files)->toHaveCount(1)->and(file_get_contents($files[0]))->toStartWith("ESBACKUP1\n");
+    array_map(unlink(...), $files);
+    rmdir($folder);
+
+    config(['backup.password' => null]);
+    $this->artisan('exams:backup')->expectsOutputToContain('Set BACKUP_PASSWORD')->assertFailed();
+});
