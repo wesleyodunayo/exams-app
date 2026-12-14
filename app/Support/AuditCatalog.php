@@ -51,6 +51,9 @@ final class AuditCatalog
 
         'officer.categories.store' => ['exams', 'Added an exam category'],
         'officer.categories.update' => ['exams', 'Edited an exam category'],
+        'officer.practice.store' => ['exams', 'Added a practice exam question'],
+        'officer.practice.update' => ['exams', 'Edited a practice exam question'],
+        'officer.practice.destroy' => ['exams', 'Deleted a practice exam question'],
         'officer.exams.store' => ['exams', 'Created an exam'],
         'officer.exams.update' => ['exams', 'Edited an exam'],
         'officer.exams.submit' => ['exams', 'Sent an exam for review'],

@@ -41,6 +41,7 @@ enum StaffRole: string
 
         if (in_array($this, [self::ExamOfficer, self::SuperAdmin], true)) {
             $links[] = ['Topics', 'bank.topics.index', 'bank.topics.*'];
+            $links[] = ['Practice exam', 'officer.practice.index', 'officer.practice.*'];
         }
 
         if (in_array($this, [self::ExamOfficer, self::SuperAdmin, self::Invigilator], true)) {

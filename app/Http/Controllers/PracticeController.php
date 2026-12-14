@@ -2,7 +2,9 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\PracticeQuestion;
 use App\Support\ExamScreenUrls;
+use App\Support\Settings;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -12,42 +14,38 @@ use Illuminate\View\View;
 
 /**
  * A short practice exam on the real exam page: the same section start, timer, full screen and
- * tab-away warning, with a few everyday questions. Open to anyone, with no sign-in.
+ * tab-away warning, with everyday questions the exam office sets (Exams > Practice exam).
+ * Open to anyone, with no sign-in.
  *
- * Nothing is written to the database. The whole run lives in the visitor's session, and the
- * page talks only to these routes, so practice can never touch a real attempt or result.
+ * A run writes nothing to the database. It copies the questions into the visitor's session when it
+ * starts (so editing them never upsets a run under way), and the page talks only to these routes,
+ * so practice can never touch a real attempt or result.
  */
 class PracticeController extends Controller
 {
     private const SESSION_KEY = 'practice';
 
-    public const SECONDS_PER_QUESTION = 40;
-
     /** Late answers within this many seconds of the deadline still count (network lag), as in the real exam. */
     private const GRACE_SECONDS = 2;
 
-    /**
-     * Everyday questions, so the practice is about using the screen, not about knowledge.
-     * Never taken from the question bank, which must stay secret.
-     *
-     * @var list<array{stem: string, type: string, options: list<string>, correct: list<int>}>
-     */
-    public const QUESTIONS = [
-        ['stem' => 'What is 7 + 5?', 'type' => 'single_choice', 'options' => ['10', '12', '13', '15'], 'correct' => [2]],
-        ['stem' => 'Lagos is a city in Nigeria.', 'type' => 'true_false', 'options' => ['True', 'False'], 'correct' => [1]],
-        ['stem' => 'Which of these are colours?', 'type' => 'multi_select', 'options' => ['Red', 'Table', 'Blue', 'Green'], 'correct' => [1, 3, 4]],
-        ['stem' => 'Which month comes after March?', 'type' => 'single_choice', 'options' => ['February', 'April', 'May', 'June'], 'correct' => [2]],
-        ['stem' => 'How many minutes are in one hour?', 'type' => 'single_choice', 'options' => ['30', '60', '90', '100'], 'correct' => [2]],
-    ];
-
     public function index(): View
     {
-        return view('practice.index', ['count' => count(self::QUESTIONS), 'seconds' => self::SECONDS_PER_QUESTION]);
+        return view('practice.index', [
+            'count' => PracticeQuestion::where('is_active', true)->count(),
+            'seconds' => Settings::int('practice.seconds_per_question'),
+        ]);
     }
 
     public function start(Request $request): RedirectResponse
     {
+        $questions = PracticeQuestion::where('is_active', true)->inOrder()->get()->map->snapshot()->values()->all();
+
+        if ($questions === []) {
+            return redirect()->route('practice.index');
+        }
+
         $request->session()->put(self::SESSION_KEY, [
+            'questions' => $questions, 'seconds' => Settings::int('practice.seconds_per_question'),
             'position' => 1, 'served_at' => null, 'answers' => [],
             'hidden_at' => null, 'away' => [], 'fullscreen_exits' => 0,
         ]);
@@ -65,8 +63,9 @@ class PracticeController extends Controller
         }
 
         $run = $this->closeIfTimedOut($run);
+        $total = count($run['questions']);
 
-        if ($run['position'] > count(self::QUESTIONS)) {
+        if ($run['position'] > $total) {
             $this->save($request, $run);
 
             return $this->leaveTo($request, route('practice.finished'));
@@ -78,10 +77,10 @@ class PracticeController extends Controller
 
             return $this->screen($request, 'intro', 'Practice section', [
                 'section' => $this->section(),
-                'secondsEach' => self::SECONDS_PER_QUESTION,
-                'count' => count(self::QUESTIONS),
+                'secondsEach' => $run['seconds'],
+                'count' => $total,
                 'number' => 1,
-                'total' => count(self::QUESTIONS),
+                'total' => $total,
             ]);
         }
 
@@ -91,17 +90,17 @@ class PracticeController extends Controller
         $this->save($request, $run);
 
         $position = $run['position'];
-        $data = self::QUESTIONS[$position - 1];
+        $data = $run['questions'][$position - 1];
 
         return $this->screen($request, 'question', 'Question '.$position, [
-            'aq' => new Fluent(['id' => $position, 'seconds_allowed' => self::SECONDS_PER_QUESTION]),
+            'aq' => new Fluent(['id' => $position, 'seconds_allowed' => $run['seconds']]),
             'question' => new Fluent(['stem' => $data['stem'], 'type' => $data['type']]),
             'options' => $this->options($data),
             'selected' => $run['answers'][$position] ?? [],
             'section' => $this->section(),
             'number' => $position,
-            'total' => count(self::QUESTIONS),
-            'isLast' => $position === count(self::QUESTIONS),
+            'total' => $total,
+            'isLast' => $position === $total,
             'remainingMs' => $this->remainingMs($run),
             'multi' => $data['type'] === 'multi_select',
         ]);
@@ -125,7 +124,7 @@ class PracticeController extends Controller
         $run = $this->run($request);
         $data = $request->validate([
             'question' => ['required', 'integer'],
-            'selected' => ['nullable', 'array', 'max:6'],
+            'selected' => ['nullable', 'array', 'max:'.PracticeQuestion::MAX_OPTIONS],
             'selected.*' => ['integer'],
         ]);
 
@@ -133,7 +132,7 @@ class PracticeController extends Controller
             return response()->json(['reload' => true], 409);
         }
 
-        $run['answers'][$run['position']] = $this->selection($run['position'], $data['selected'] ?? []);
+        $run['answers'][$run['position']] = $this->selection($run, $data['selected'] ?? []);
         $this->save($request, $run);
 
         return response()->json(['saved' => true, 'remaining_ms' => $this->remainingMs($run)]);
@@ -146,7 +145,7 @@ class PracticeController extends Controller
 
         if ($run !== null && $run['served_at'] !== null && $run['position'] === (int) $request->input('question')) {
             if ($this->isOpen($run)) {
-                $run['answers'][$run['position']] = $this->selection($run['position'], (array) $request->input('selected', []));
+                $run['answers'][$run['position']] = $this->selection($run, (array) $request->input('selected', []));
             }
             $run['position']++;
             $run['served_at'] = null;
@@ -192,21 +191,22 @@ class PracticeController extends Controller
     {
         $run = $this->run($request);
 
-        if ($run === null || $run['position'] <= count(self::QUESTIONS)) {
+        if ($run === null || $run['position'] <= count($run['questions'])) {
             return redirect()->route('practice.index');
         }
 
-        $rows = collect(self::QUESTIONS)->map(function (array $q, int $i) use ($run) {
+        $rows = collect($run['questions'])->map(function (array $q, int $i) use ($run) {
             $chosen = $run['answers'][$i + 1] ?? [];
-            $sorted = $chosen;
-            sort($sorted);
+            sort($chosen);
+            $correct = $q['correct'];
+            sort($correct);
 
             return [
                 'number' => $i + 1,
                 'stem' => $q['stem'],
-                'chosen' => collect($chosen)->map(fn ($id) => $q['options'][$id - 1] ?? null)->filter()->implode(', '),
-                'correct' => collect($q['correct'])->map(fn ($id) => $q['options'][$id - 1])->implode(', '),
-                'right' => $sorted === $q['correct'],
+                'chosen' => collect($chosen)->map(fn ($n) => $q['options'][$n - 1] ?? null)->filter()->implode(', '),
+                'correct' => collect($correct)->map(fn ($n) => $q['options'][$n - 1] ?? null)->filter()->implode(', '),
+                'right' => $chosen === $correct,
             ];
         });
 
@@ -227,10 +227,16 @@ class PracticeController extends Controller
         return now()->getPreciseTimestamp(6) / 1_000_000;
     }
 
-    /** @return array{position: int, served_at: ?float, answers: array<int, list<int>>, hidden_at: ?float, away: list<int>, fullscreen_exits: int}|null */
+    /**
+     * The run under way, or null. A run from before the questions were editable has none of them, so it starts again.
+     *
+     * @return array{questions: list<array{stem: string, type: string, options: list<string>, correct: list<int>}>, seconds: int, position: int, served_at: ?float, answers: array<int, list<int>>, hidden_at: ?float, away: list<int>, fullscreen_exits: int}|null
+     */
     private function run(Request $request): ?array
     {
-        return $request->session()->get(self::SESSION_KEY);
+        $run = $request->session()->get(self::SESSION_KEY);
+
+        return is_array($run) && ! empty($run['questions']) ? $run : null;
     }
 
     private function save(Request $request, array $run): void
@@ -240,13 +246,13 @@ class PracticeController extends Controller
 
     private function remainingMs(array $run): int
     {
-        return $run['served_at'] === null ? self::SECONDS_PER_QUESTION * 1000
-            : max(0, (int) round(($run['served_at'] + self::SECONDS_PER_QUESTION - self::now()) * 1000));
+        return $run['served_at'] === null ? $run['seconds'] * 1000
+            : max(0, (int) round(($run['served_at'] + $run['seconds'] - self::now()) * 1000));
     }
 
     private function isOpen(array $run): bool
     {
-        return $run['served_at'] !== null && self::now() <= $run['served_at'] + self::SECONDS_PER_QUESTION + self::GRACE_SECONDS;
+        return $run['served_at'] !== null && self::now() <= $run['served_at'] + $run['seconds'] + self::GRACE_SECONDS;
     }
 
     /** A question whose time ran out is closed with whatever was saved, and the next one is due. */
@@ -260,10 +266,10 @@ class PracticeController extends Controller
         return $run;
     }
 
-    /** Keep only this question's options, and only one for single-answer questions. */
-    private function selection(int $position, array $ids): array
+    /** Keep only the current question's options, and only one for single-answer questions. */
+    private function selection(array $run, array $ids): array
     {
-        $q = self::QUESTIONS[$position - 1];
+        $q = $run['questions'][$run['position'] - 1];
         $ids = collect($ids)->map(fn ($id) => (int) $id)->unique()
             ->filter(fn ($id) => $id >= 1 && $id <= count($q['options']))->values();
 

@@ -38,6 +38,10 @@ return [
             'group' => 'exam_day', 'label' => 'Extra time the server allows for a slow connection', 'unit' => 'seconds', 'default' => 2, 'min' => 0, 'max' => 10,
             'help' => 'An answer arriving this late after the question closed is still accepted.',
         ],
+        'practice.seconds_per_question' => [
+            'group' => 'exam_day', 'label' => 'Time for each question in the practice exam', 'unit' => 'seconds', 'default' => 40, 'min' => 10, 'max' => 300,
+            'help' => 'The practice exam anyone can try before exam day. Its questions are set under Exams > Practice exam.',
+        ],
         'exam.warn_seconds' => [
             'group' => 'exam_day', 'label' => 'The clock turns amber when this many seconds are left', 'unit' => 'seconds', 'default' => 10, 'min' => 5, 'max' => 60,
             'help' => 'A quiet visual warning. There is no sound.',

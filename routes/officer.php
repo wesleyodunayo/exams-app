@@ -8,6 +8,7 @@ use App\Http\Controllers\Officer\ExamPaperController;
 use App\Http\Controllers\Officer\ExamQuestionController;
 use App\Http\Controllers\Officer\ExamSittingController;
 use App\Http\Controllers\Officer\IntakeController;
+use App\Http\Controllers\Officer\PracticeQuestionController;
 use App\Http\Middleware\EnsureStaffAccountReady;
 use App\Http\Middleware\EnsureStaffRole;
 use Illuminate\Support\Facades\Route;
@@ -20,6 +21,14 @@ Route::prefix('officer')
         Route::post('categories', [ExamCategoryController::class, 'store'])->name('categories.store');
         Route::get('categories/{category}/edit', [ExamCategoryController::class, 'edit'])->name('categories.edit');
         Route::put('categories/{category}', [ExamCategoryController::class, 'update'])->name('categories.update');
+
+        // The practice exam anyone can try at /practice
+        Route::get('practice', [PracticeQuestionController::class, 'index'])->name('practice.index');
+        Route::get('practice/create', [PracticeQuestionController::class, 'create'])->name('practice.create');
+        Route::post('practice', [PracticeQuestionController::class, 'store'])->name('practice.store');
+        Route::get('practice/{question}/edit', [PracticeQuestionController::class, 'edit'])->name('practice.edit');
+        Route::put('practice/{question}', [PracticeQuestionController::class, 'update'])->name('practice.update');
+        Route::delete('practice/{question}', [PracticeQuestionController::class, 'destroy'])->name('practice.destroy');
 
         Route::get('exams', [ExamController::class, 'index'])->name('exams.index');
         Route::get('exams/create', [ExamController::class, 'create'])->name('exams.create');

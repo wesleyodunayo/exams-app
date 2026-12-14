@@ -1,10 +1,12 @@
 <?php
 
-use App\Http\Controllers\PracticeController;
 use App\Models\Attempt;
 use App\Models\AttemptEvent;
 use App\Models\AuditLog;
 use App\Models\ExamRegistration;
+use App\Models\PracticeQuestion;
+use App\Models\User;
+use App\Support\Settings;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
 uses(RefreshDatabase::class);
@@ -78,12 +80,12 @@ it('moves on by itself when a question runs out of time, keeping the saved answe
     practicePage()->post(route('practice.begin'));
     practicePage()->postJson(route('practice.answer'), ['question' => 1, 'selected' => [2]])->assertOk();
 
-    $this->travel(PracticeController::SECONDS_PER_QUESTION + 1)->seconds();
+    $this->travel(Settings::int('practice.seconds_per_question') + 1)->seconds();
 
     practicePage()->get(route('practice.take'))->assertJsonPath('title', 'Question 2');
 
     // Too late to change the old question
-    $this->travel(PracticeController::SECONDS_PER_QUESTION + 5)->seconds();
+    $this->travel(Settings::int('practice.seconds_per_question') + 5)->seconds();
     practicePage()->postJson(route('practice.answer'), ['question' => 2, 'selected' => [1]])->assertStatus(409);
 });
 
@@ -123,4 +125,85 @@ it('sends a visitor with no practice running back to the start', function () {
     $this->get(route('practice.take'))->assertRedirect(route('practice.index'));
     $this->get(route('practice.finished'))->assertRedirect(route('practice.index'));
     practicePage()->get(route('practice.take'))->assertJsonPath('redirect', route('practice.index'));
+});
+
+function practiceOfficer(string $role = 'exam_officer'): User
+{
+    $user = User::factory()->create();
+    $user->forceFill(['role' => $role, 'is_active' => true, 'must_change_password' => false])->save();
+
+    return $user;
+}
+
+it('uses the questions the exam office sets, in their order, and only those in use', function () {
+    PracticeQuestion::query()->delete();
+    PracticeQuestion::factory()->create(['position' => 2, 'stem' => 'Second one?']);
+    PracticeQuestion::factory()->create(['position' => 1, 'stem' => 'First one?']);
+    PracticeQuestion::factory()->inactive()->create(['position' => 0, 'stem' => 'Switched off?']);
+    app(Settings::class)->save(['practice.seconds_per_question' => 25], null);
+
+    $this->get(route('practice.index'))->assertSee('with 2 easy questions')->assertSee('here 25 seconds');
+    startPractice();
+    practicePage()->post(route('practice.begin'))->assertJsonPath('title', 'Question 1')
+        ->assertJsonPath('html', fn ($html) => str_contains($html, 'First one?') && str_contains($html, 'data-total-ms="25000"'));
+    practicePage()->post(route('practice.next'), ['question' => 1])
+        ->assertJsonPath('html', fn ($html) => str_contains($html, 'Second one?') && str_contains($html, 'of 2'));
+});
+
+it('keeps a run under way unchanged when a question is edited', function () {
+    startPractice();
+    practicePage()->post(route('practice.begin'));
+    PracticeQuestion::query()->update(['stem' => 'Edited meanwhile?']);
+
+    practicePage()->post(route('practice.next'), ['question' => 1])
+        ->assertJsonPath('html', fn ($html) => str_contains($html, 'Lagos is a city in Nigeria.'));
+});
+
+it('is switched off when no question is in use', function () {
+    PracticeQuestion::query()->update(['is_active' => false]);
+
+    $this->get(route('practice.index'))->assertSee('not available right now')->assertDontSee('Start the practice exam');
+    $this->post(route('practice.start'))->assertRedirect(route('practice.index'));
+});
+
+it('lets an exam officer add, edit and delete practice questions, and audits it', function () {
+    $officer = practiceOfficer();
+
+    $this->actingAs($officer)->get(route('officer.practice.index'))->assertOk()
+        ->assertSee('What is 7 + 5?')->assertSee('Correct: 12')->assertSee('5 of 5 questions in use, 40 seconds each');
+
+    // Blank boxes are dropped, and the tick stays on the right answer
+    $this->actingAs($officer)->post(route('officer.practice.store'), [
+        'stem' => 'Which is a fruit?', 'type' => 'single_choice', 'options' => ['Chair', '', 'Mango', 'Car', '', ''],
+        'correct' => [3], 'position' => 6, 'is_active' => '1',
+    ])->assertRedirect(route('officer.practice.index'));
+
+    $q = PracticeQuestion::where('stem', 'Which is a fruit?')->sole();
+    $this->actingAs($officer)->get(route('officer.practice.create'))->assertOk()->assertSee('Add a practice question');
+    $this->actingAs($officer)->get(route('officer.practice.edit', $q))->assertOk()->assertSee('value="Mango"', false);
+    expect($q->options)->toBe(['Chair', 'Mango', 'Car'])->and($q->correct)->toBe([2])->and($q->correctText())->toBe('Mango');
+
+    $this->actingAs($officer)->put(route('officer.practice.update', $q), [
+        'stem' => 'The sun rises in the east.', 'type' => 'true_false', 'correct' => [1], 'position' => 6, 'is_active' => '0',
+    ])->assertRedirect(route('officer.practice.index'));
+    expect($q->fresh())->options->toBe(['True', 'False'])->correct->toBe([1])->is_active->toBeFalse();
+
+    $this->actingAs($officer)->delete(route('officer.practice.destroy', $q))->assertRedirect(route('officer.practice.index'));
+    expect(PracticeQuestion::find($q->id))->toBeNull()
+        ->and(AuditLog::where('action', 'officer.practice.store')->exists())->toBeTrue();
+});
+
+it('refuses a practice question without a correct answer, with too few answers, or with two for a one-answer question', function () {
+    $officer = practiceOfficer();
+    $base = ['stem' => 'Q?', 'type' => 'single_choice', 'position' => 1, 'is_active' => '1'];
+
+    $this->actingAs($officer)->post(route('officer.practice.store'), $base + ['options' => ['A', 'B']])->assertSessionHasErrors('correct');
+    $this->actingAs($officer)->post(route('officer.practice.store'), $base + ['options' => ['A', ''], 'correct' => [1]])->assertSessionHasErrors('options');
+    $this->actingAs($officer)->post(route('officer.practice.store'), $base + ['options' => ['A', 'B'], 'correct' => [1, 2]])->assertSessionHasErrors('correct');
+    $this->actingAs($officer)->post(route('officer.practice.store'), array_merge($base, ['type' => 'multi_select']) + ['options' => ['A', 'B'], 'correct' => [1, 2]])->assertSessionHasNoErrors();
+});
+
+it('keeps practice questions to exam officers and the super admin', function () {
+    $this->actingAs(practiceOfficer('invigilator'))->get(route('officer.practice.index'))->assertForbidden();
+    $this->actingAs(practiceOfficer('super_admin'))->get(route('officer.practice.index'))->assertOk();
 });

@@ -25,6 +25,9 @@
     @case('user-check')
         <circle cx="9" cy="8" r="3.5"/><path d="M3 20c0-3.3 2.7-6 6-6 1.2 0 2.3.3 3.2 1"/><path d="m15 17 2 2 4-4"/>
         @break
+    @case('play')
+        <circle cx="12" cy="12" r="9"/><path d="m10 8.5 5 3.5-5 3.5z"/>
+        @break
     @case('chart')
         <path d="M5 20v-8M12 20V5M19 20V9"/>
         @break
