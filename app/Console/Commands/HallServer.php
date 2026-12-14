@@ -22,12 +22,13 @@ class HallServer extends Command
     public const FIRST_WORKER_PORT = 9101;
 
     /**
-     * Added to each worker's environment: php-cgi otherwise quits after 500 requests, and the hall
-     * serves plain http://, so links must not be forced to https:// as they are online.
+     * Added to each worker's environment: php-cgi otherwise quits after 500 requests; the hall
+     * serves plain http://, so links must not be forced to https:// as they are online; and each
+     * long-lived worker keeps its PostgreSQL connection open instead of opening one per request.
      *
      * @var array<string, string>
      */
-    public const WORKER_ENV = ['PHP_FCGI_MAX_REQUESTS' => '0', 'FORCE_HTTPS' => 'false'];
+    public const WORKER_ENV = ['PHP_FCGI_MAX_REQUESTS' => '0', 'FORCE_HTTPS' => 'false', 'DB_PERSISTENT' => 'true'];
 
     protected $signature = 'exams:hall-server
         {--port=8080 : The port the lab computers connect to}
@@ -58,6 +59,9 @@ class HallServer extends Command
         }
 
         $this->warnings();
+
+        // Workers compiling the same page at the same moment collide on Windows, so build them all now
+        $this->callSilently('view:cache');
 
         $prefix = storage_path('app/private/hall-server');
         foreach (['', '/conf', '/logs', '/temp'] as $folder) {

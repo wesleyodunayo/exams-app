@@ -35,7 +35,7 @@ it('refuses to start when the database cannot be opened', function () {
 
 it('keeps hall links on plain http in production, while the online site stays on https', function () {
     $this->app->detectEnvironment(fn () => 'production');
-    expect(HallServer::WORKER_ENV)->toMatchArray(['FORCE_HTTPS' => 'false']);
+    expect(HallServer::WORKER_ENV)->toMatchArray(['FORCE_HTTPS' => 'false', 'DB_PERSISTENT' => 'true']);
 
     config(['app.force_https' => false]);
     (new AppServiceProvider($this->app))->boot();
