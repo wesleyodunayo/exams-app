@@ -5,6 +5,8 @@ namespace App\Console\Commands;
 use Dotenv\Dotenv;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\View;
 use RuntimeException;
 use Throwable;
 
@@ -60,8 +62,7 @@ class HallServer extends Command
 
         $this->warnings();
 
-        // Workers compiling the same page at the same moment collide on Windows, so build them all now
-        $this->callSilently('view:cache');
+        self::compileViews();
 
         $prefix = storage_path('app/private/hall-server');
         foreach (['', '/conf', '/logs', '/temp'] as $folder) {
@@ -242,6 +243,39 @@ class HallServer extends Command
         $fromFile = is_file($envFile) ? Dotenv::parse((string) file_get_contents($envFile)) : [];
 
         return array_values(array_filter($names, fn (string $name) => getenv($name) !== false && ($fromFile[$name] ?? null) !== getenv($name)));
+    }
+
+    /**
+     * Compiles every page before the workers start: several workers compiling the same page at the
+     * same moment collide on Windows, and the candidate sees an error. view:cache does not prevent
+     * it there, as it names each page by its file path (views\layouts\app.blade.php) while a request
+     * names it as the view finder does (views/layouts/app.blade.php), so the two never match.
+     *
+     * @return int how many pages were compiled
+     */
+    public static function compileViews(): int
+    {
+        $compiler = app('blade.compiler');
+        $compiled = 0;
+
+        foreach (config('view.paths') as $root) {
+            foreach (File::allFiles($root) as $file) {
+                if (! str_ends_with($file->getFilename(), '.blade.php')) {
+                    continue;
+                }
+
+                $name = str_replace(['/', '\\'], '.', substr($file->getRelativePathname(), 0, -strlen('.blade.php')));
+
+                try {
+                    $compiler->compile(View::getFinder()->find($name));
+                    $compiled++;
+                } catch (Throwable) {
+                    // A page that cannot be compiled fails the same way when it is opened
+                }
+            }
+        }
+
+        return $compiled;
     }
 
     /**

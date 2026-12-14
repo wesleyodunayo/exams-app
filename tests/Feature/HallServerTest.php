@@ -2,6 +2,8 @@
 
 use App\Console\Commands\HallServer;
 use App\Providers\AppServiceProvider;
+use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\View;
 
 it('serves the public folder on the chosen port and shares PHP across every worker', function () {
     $config = HallServer::nginxConfig(8080, 3, 'C:\\Exams\\exams-app\\public');
@@ -44,6 +46,16 @@ it('keeps hall links on plain http in production, while the online site stays on
     config(['app.force_https' => true]);
     (new AppServiceProvider($this->app))->boot();
     expect(url('/build/app.css'))->toStartWith('https://');
+});
+
+it('compiles every page under the name a request will look for', function () {
+    $compiler = app('blade.compiler');
+    $compiledPath = $compiler->getCompiledPath(View::getFinder()->find('layouts.dashboard'));
+    File::delete($compiledPath);
+
+    expect(HallServer::compileViews())->toBeGreaterThan(50)
+        ->and(File::exists($compiledPath))->toBeTrue()
+        ->and($compiler->isExpired(View::getFinder()->find('layouts.dashboard')))->toBeFalse();
 });
 
 it('accepts PostgreSQL on this computer and warns about one on another machine', function () {
