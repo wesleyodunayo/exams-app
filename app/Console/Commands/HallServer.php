@@ -6,6 +6,7 @@ use Dotenv\Dotenv;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\View;
 use RuntimeException;
 use Throwable;
@@ -63,6 +64,13 @@ class HallServer extends Command
         $this->warnings();
 
         self::compileViews();
+        try {
+            self::cacheForWorkers();
+        } catch (RuntimeException $e) {
+            $this->error($e->getMessage());
+
+            return self::FAILURE;
+        }
 
         $prefix = storage_path('app/private/hall-server');
         foreach (['', '/conf', '/logs', '/temp'] as $folder) {
@@ -82,6 +90,7 @@ class HallServer extends Command
         sleep(1);
         if (! $this->alive('nginx')) {
             $this->stopAll();
+            self::clearWorkerCaches();
             $this->error('nginx did not start. See '.$prefix.DIRECTORY_SEPARATOR.'logs'.DIRECTORY_SEPARATOR.'error.log');
 
             return self::FAILURE;
@@ -118,6 +127,7 @@ class HallServer extends Command
         }
 
         $this->stopAll();
+        self::clearWorkerCaches();
         $this->info('The exam-hall server has stopped.');
 
         return self::SUCCESS;
@@ -278,6 +288,35 @@ class HallServer extends Command
         return $compiled;
     }
 
+    /** The caches that spare each request reading every settings, route and listener file again. */
+    public const WORKER_CACHES = ['config', 'route', 'event'];
+
+    /**
+     * Builds the settings, route and listener caches the workers start from, in a process that has
+     * the workers' environment: the settings cache keeps the values it was built with, so building
+     * it anywhere else would undo WORKER_ENV.
+     */
+    public static function cacheForWorkers(): void
+    {
+        foreach (self::WORKER_CACHES as $cache) {
+            $result = Process::path(base_path())->env(self::WORKER_ENV)->run([PHP_BINARY, 'artisan', "{$cache}:cache"]);
+
+            if ($result->failed()) {
+                self::clearWorkerCaches();
+
+                throw new RuntimeException("php artisan {$cache}:cache failed: ".trim($result->errorOutput() ?: $result->output()));
+            }
+        }
+    }
+
+    /** Removed when the server stops, so a change to .env counts again everywhere else. */
+    public static function clearWorkerCaches(): void
+    {
+        foreach (self::WORKER_CACHES as $cache) {
+            Process::path(base_path())->run([PHP_BINARY, 'artisan', "{$cache}:clear"]);
+        }
+    }
+
     /**
      * The hall runs on a database on this computer: PostgreSQL installed here, or SQLite. One across
      * the internet (such as the online site's) makes every saved answer wait on that connection.
@@ -340,9 +379,6 @@ class HallServer extends Command
     {
         if (config('app.debug')) {
             $this->warn('APP_DEBUG is on: set APP_DEBUG=false in .env so candidates never see error details.');
-        }
-        if (app()->configurationIsCached()) {
-            $this->warn('The settings are cached, so the hall server cannot adjust them and pages may load without styling: run php artisan config:clear.');
         }
         $host = DB::connection()->getConfig('host');
         $this->line('Database: '.DB::getDriverName().($host ? " on {$host}" : '').' ('.DB::connection()->getDatabaseName().')');

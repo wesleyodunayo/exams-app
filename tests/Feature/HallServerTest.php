@@ -3,6 +3,7 @@
 use App\Console\Commands\HallServer;
 use App\Providers\AppServiceProvider;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\View;
 
 it('serves the public folder on the chosen port and shares PHP across every worker', function () {
@@ -57,6 +58,26 @@ it('compiles every page under the name a request will look for', function () {
     expect(HallServer::compileViews())->toBeGreaterThan(50)
         ->and(File::exists($compiledPath))->toBeTrue()
         ->and($compiler->isExpired(View::getFinder()->find('layouts.dashboard')))->toBeFalse();
+});
+
+it('builds the workers\' caches with the workers\' settings, and clears them again', function () {
+    Process::fake();
+
+    HallServer::cacheForWorkers();
+    HallServer::clearWorkerCaches();
+
+    foreach (['config', 'route', 'event'] as $cache) {
+        Process::assertRan(fn ($process) => $process->command === [PHP_BINARY, 'artisan', "{$cache}:cache"]
+            && $process->environment['FORCE_HTTPS'] === 'false' && $process->environment['DB_PERSISTENT'] === 'true');
+        Process::assertRan(fn ($process) => $process->command === [PHP_BINARY, 'artisan', "{$cache}:clear"]);
+    }
+});
+
+it('clears what it built and stops when a cache cannot be built', function () {
+    Process::fake(['*route:cache*' => Process::result(errorOutput: 'Unable to prepare route', exitCode: 1), '*' => Process::result()]);
+
+    expect(fn () => HallServer::cacheForWorkers())->toThrow(RuntimeException::class, 'php artisan route:cache failed: Unable to prepare route');
+    Process::assertRan(fn ($process) => $process->command === [PHP_BINARY, 'artisan', 'config:clear']);
 });
 
 it('accepts PostgreSQL on this computer and warns about one on another machine', function () {
