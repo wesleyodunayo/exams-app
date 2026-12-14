@@ -96,3 +96,15 @@ it('never stops the server starting when the load test settings are wrong', func
 
     expect(Exam::count())->toBe(0);
 });
+
+it('hashes PINs at the lighter PIN cost, so a whole hall can sign in at once', function () {
+    $this->artisan('exams:load-test', ['--candidates' => 1, '--questions' => 1, '--pin' => '123456'])->assertSuccessful();
+    $registration = ExamRegistration::first();
+
+    expect(password_get_info($registration->pin_hash)['options']['cost'])->toBe(ExamRegistration::PIN_HASH_ROUNDS);
+
+    $pin = $registration->issuePin();
+
+    expect(password_get_info($registration->fresh()->pin_hash)['options']['cost'])->toBe(ExamRegistration::PIN_HASH_ROUNDS)
+        ->and($registration->fresh()->pinIsValid($pin))->toBeTrue();
+});

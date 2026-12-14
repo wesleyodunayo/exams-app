@@ -176,7 +176,7 @@ class LoadTestSetup extends Command
         }
 
         // One hash for everyone: hashing hundreds of PINs one by one would be slow for nothing
-        $pinHash = Hash::make($pin);
+        $pinHash = Hash::make($pin, ['rounds' => ExamRegistration::PIN_HASH_ROUNDS]);
 
         foreach (range(1, $candidates) as $i) {
             $candidate = StaffCandidate::create(['file_number' => self::number($i), 'surname' => 'Candidate', 'first_name' => 'Load '.$i]);

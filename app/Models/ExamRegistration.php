@@ -2,7 +2,10 @@
 
 namespace App\Models;
 
+use App\Support\Audit;
+use App\Support\Settings;
 use Illuminate\Database\Eloquent\Casts\Attribute;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -14,6 +17,13 @@ use Illuminate\Support\Facades\Hash;
  */
 class ExamRegistration extends Model
 {
+    /**
+     * Bcrypt cost for PINs. Lower than for passwords: a 6-digit PIN is protected by the lockout and its
+     * short life, not by a slow hash, and a whole hall signs in at once on a small server.
+     * It matches the cost of the dummy hash in MyResultsController, so both checks take the same time.
+     */
+    public const PIN_HASH_ROUNDS = 10;
+
     protected $guarded = [];
 
     protected $hidden = ['pin_hash', 'active_session_token_hash'];
@@ -79,8 +89,8 @@ class ExamRegistration extends Model
                 ->orWhereHas('attempts', fn ($attempt) => $attempt->where('status', 'in_progress')))
             ->where(function ($q) use ($number) {
                 $q->where(fn ($q) => $q->where('candidate_type', 'staff')
-                        ->whereIn('candidate_id', StaffCandidate::where('file_number', $number)->select('id')))
-                  ->orWhere(fn ($q) => $q->where('candidate_type', 'applicant')
+                    ->whereIn('candidate_id', StaffCandidate::where('file_number', $number)->select('id')))
+                    ->orWhere(fn ($q) => $q->where('candidate_type', 'applicant')
                         ->whereIn('candidate_id', Applicant::where('application_number', $number)->select('id')));
             })
             ->latest('id')
@@ -108,9 +118,9 @@ class ExamRegistration extends Model
     /**
      * Registrations that belong to a file number (staff) or application number (interns) and still hold a PIN.
      *
-     * @return \Illuminate\Database\Eloquent\Collection<int, static>
+     * @return Collection<int, static>
      */
-    public static function withPinFor(string $number): \Illuminate\Database\Eloquent\Collection
+    public static function withPinFor(string $number): Collection
     {
         $staff = StaffCandidate::where('file_number', $number)->pluck('id');
         $applicants = Applicant::where('application_number', $number)->pluck('id');
@@ -143,7 +153,7 @@ class ExamRegistration extends Model
 
             $candidate = $this->candidate;
             $label = $candidate?->file_number ?? $candidate?->application_number ?? ('#'.$this->id);
-            \App\Support\Audit::record('candidate.locked', 'candidates', 'Account locked after wrong PINs · '.$label, [
+            Audit::record('candidate.locked', 'candidates', 'Account locked after wrong PINs · '.$label, [
                 'actor' => null,
                 'subject_type' => 'registration',
                 'subject_id' => $this->id,
@@ -177,9 +187,9 @@ class ExamRegistration extends Model
         $pin = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
 
         $this->forceFill([
-            'pin_hash' => Hash::make($pin),
+            'pin_hash' => Hash::make($pin, ['rounds' => self::PIN_HASH_ROUNDS]),
             'pin_issued_at' => now(),
-            'pin_expires_at' => $this->examSession?->ends_at?->copy()->addMinutes(\App\Support\Settings::int('exam.pin_grace_minutes')),
+            'pin_expires_at' => $this->examSession?->ends_at?->copy()->addMinutes(Settings::int('exam.pin_grace_minutes')),
             'pin_failed_attempts' => 0,
             'locked_at' => null,
         ])->save();
