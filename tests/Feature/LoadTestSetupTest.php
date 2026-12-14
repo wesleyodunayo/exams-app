@@ -61,3 +61,38 @@ it('rejects a PIN that is not 6 digits', function () {
     $this->artisan('exams:load-test', ['--pin' => '12ab'])->expectsOutputToContain('exactly 6 digits')->assertFailed();
     expect(Exam::count())->toBe(0);
 });
+
+it('does nothing at start-up unless LOAD_TEST asks for it', function () {
+    $this->artisan('exams:load-test', ['--boot' => true])->assertSuccessful();
+
+    expect(Exam::count())->toBe(0);
+});
+
+it('sets up and cleans up at start-up on a production site, once, when LOAD_TEST asks', function () {
+    app()->detectEnvironment(fn () => 'production');
+    config(['load_test.action' => 'setup', 'load_test.candidates' => 2, 'load_test.pin' => '482915']);
+
+    $this->artisan('exams:load-test', ['--boot' => true])->expectsOutputToContain('LT0001 to LT0002')->assertSuccessful();
+    // A restart with the setting still on leaves the sitting as it is
+    $this->artisan('exams:load-test', ['--boot' => true])->expectsOutputToContain('already there')->assertSuccessful();
+
+    expect(Exam::where('title', 'LOAD TEST')->count())->toBe(1)
+        ->and(ExamRegistration::count())->toBe(2)
+        ->and(ExamRegistration::first()->pinIsValid('482915'))->toBeTrue();
+
+    config(['load_test.action' => 'cleanup']);
+    $this->artisan('exams:load-test', ['--boot' => true])->assertSuccessful();
+
+    expect(Exam::withTrashed()->count())->toBe(0)
+        ->and(StaffCandidate::withTrashed()->count())->toBe(0);
+});
+
+it('never stops the server starting when the load test settings are wrong', function () {
+    config(['load_test.action' => 'setup', 'load_test.pin' => '12']);
+    $this->artisan('exams:load-test', ['--boot' => true])->expectsOutputToContain('exactly 6 digits')->assertSuccessful();
+
+    config(['load_test.action' => 'yes']);
+    $this->artisan('exams:load-test', ['--boot' => true])->expectsOutputToContain('setup or cleanup')->assertSuccessful();
+
+    expect(Exam::count())->toBe(0);
+});

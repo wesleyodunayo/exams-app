@@ -38,12 +38,17 @@ class LoadTestSetup extends Command
         {--seconds=60 : Seconds allowed for each question}
         {--pin= : The PIN every candidate signs in with (6 digits; random if left out)}
         {--cleanup : Remove everything an earlier run created, instead of creating it}
-        {--force : Allow running when APP_ENV is production}';
+        {--force : Allow running when APP_ENV is production}
+        {--boot : Do what the LOAD_TEST setting asks (setup or cleanup), or nothing if it is not set}';
 
     protected $description = 'Create (or --cleanup) a throwaway sitting of admitted candidates for the load test script';
 
     public function handle(): int
     {
+        if ($this->option('boot')) {
+            return $this->fromSettings();
+        }
+
         if (app()->environment('production') && ! $this->option('force')) {
             $this->error('This is a production environment. Run the load test against a copy of the site, not the live one.');
             $this->line('If this really is a copy, run again with --force.');
@@ -82,6 +87,51 @@ class LoadTestSetup extends Command
         $this->line('Now run, from your own computer:');
         $this->line('  node tests/Load/exam-load-test.mjs --url='.rtrim(config('app.url'), '/')." --candidates={$candidates} --pin={$pin}");
         $this->line('Remove it afterwards with: php artisan exams:load-test --cleanup');
+
+        return self::SUCCESS;
+    }
+
+    /**
+     * Run at every server start. Setting LOAD_TEST on the host is the deliberate step, so this works on
+     * production; it never fails the start-up, and a restart does not create a second sitting.
+     */
+    private function fromSettings(): int
+    {
+        $action = strtolower(trim((string) config('load_test.action')));
+
+        if ($action === '') {
+            return self::SUCCESS;
+        }
+
+        if ($action === 'cleanup') {
+            $this->cleanup();
+
+            return self::SUCCESS;
+        }
+
+        if ($action !== 'setup') {
+            $this->warn("LOAD_TEST must be setup or cleanup, not \"{$action}\". Nothing was done.");
+
+            return self::SUCCESS;
+        }
+
+        if (Exam::withTrashed()->where('title', self::TITLE)->exists()) {
+            $this->line('The load test sitting is already there. Nothing was done.');
+
+            return self::SUCCESS;
+        }
+
+        $pin = (string) config('load_test.pin');
+
+        if (! preg_match('/^\d{6}$/', $pin)) {
+            $this->warn('LOAD_TEST_PIN must be exactly 6 digits. Nothing was done.');
+
+            return self::SUCCESS;
+        }
+
+        $candidates = max(1, (int) config('load_test.candidates'));
+        DB::transaction(fn () => $this->create($candidates, 20, 60, $pin));
+        $this->info("Created a load test sitting: {$candidates} candidates, ".self::number(1).' to '.self::number($candidates).'.');
 
         return self::SUCCESS;
     }
