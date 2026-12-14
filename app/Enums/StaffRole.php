@@ -11,6 +11,15 @@ enum StaffRole: string
     case Invigilator = 'invigilator';
     case Committee = 'committee';
 
+    /** The icon for each area, by its route name: shared by the side menu and the dashboard. */
+    public const ICONS = [
+        'staff.dashboard' => 'grid', 'officer.exams.index' => 'exams', 'officer.categories.index' => 'layers',
+        'officer.applicants.index' => 'user-plus', 'officer.intakes.index' => 'calendar', 'bank.questions.index' => 'help',
+        'bank.import.create' => 'help', 'bank.topics.index' => 'hash', 'officer.practice.index' => 'play',
+        'invigilator.sittings.index' => 'user-check', 'results.index' => 'chart', 'admin.staff.index' => 'users',
+        'audit.index' => 'history', 'admin.settings.edit' => 'sliders', 'appeals.index' => 'chat',
+    ];
+
     public function label(): string
     {
         return match ($this) {
@@ -73,6 +82,7 @@ enum StaffRole: string
                 ['Exams and categories', 'Set up exams, sections, timers and categories.', 'officer.exams.index'],
                 ['Question bank', 'Browse, review and manage all questions.', 'bank.questions.index'],
                 ['Topics', 'Topics that questions are filed under.', 'bank.topics.index'],
+                ['Practice exam', 'The short practice anyone can try before exam day, and its questions.', 'officer.practice.index'],
                 ['Results', 'Rankings, release and reports for every exam.', 'results.index'],
                 ['Remarks', 'Requests from candidates to have a result checked, and what was decided.', 'appeals.index'],
                 ['Staff accounts and roles', 'Create staff accounts, assign roles, reset passwords, deactivate accounts.', 'admin.staff.index'],
@@ -84,6 +94,7 @@ enum StaffRole: string
                 ['Exam categories', 'Cadres and levels for staff, disciplines for interns.', 'officer.categories.index'],
                 ['Question bank', 'Browse, review and manage questions.', 'bank.questions.index'],
                 ['Topics', 'Topics that questions are filed under.', 'bank.topics.index'],
+                ['Practice exam', 'The short practice anyone can try before exam day, and its questions.', 'officer.practice.index'],
                 ['Intern registration', 'Open and close intake windows, and review and approve intern applications.', 'officer.applicants.index'],
                 ['Eligible lists', 'Open an exam, then Candidates: import the list from admin staff and get it approved.', 'officer.exams.index'],
                 ['Sittings and seats', 'Open an exam, then Sittings: schedule sittings and assign candidates to seats.', 'officer.exams.index'],

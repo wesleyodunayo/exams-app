@@ -2,12 +2,7 @@
 
 @php
     $staffRole = \App\Enums\StaffRole::tryFrom((string) auth()->user()->role);
-    $icons = [
-        'staff.dashboard' => 'grid', 'officer.exams.index' => 'exams', 'officer.categories.index' => 'layers',
-        'officer.applicants.index' => 'user-plus', 'officer.intakes.index' => 'calendar', 'bank.questions.index' => 'help',
-        'bank.topics.index' => 'hash', 'officer.practice.index' => 'play', 'invigilator.sittings.index' => 'user-check', 'results.index' => 'chart',
-        'admin.staff.index' => 'users', 'audit.index' => 'history', 'admin.settings.edit' => 'sliders', 'appeals.index' => 'chat',
-    ];
+    $icons = \App\Enums\StaffRole::ICONS;
 @endphp
 
 @section('body')
