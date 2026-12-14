@@ -32,6 +32,13 @@ it('refuses to start when the database cannot be opened', function () {
         ->assertFailed();
 });
 
+it('accepts PostgreSQL on this computer and warns about one on another machine', function () {
+    expect(HallServer::databaseWarnings('pgsql', '127.0.0.1'))->toBe([])
+        ->and(HallServer::databaseWarnings('pgsql', 'localhost'))->toBe([])
+        ->and(HallServer::databaseWarnings('pgsql', 'dpg-example.oregon-postgres.render.com')[0])->toContain('not on this computer')
+        ->and(HallServer::databaseWarnings('mysql', '127.0.0.1')[0])->toContain('set DB_CONNECTION=pgsql');
+});
+
 it('spots database settings typed into the terminal that override .env', function () {
     $envFile = tempnam(sys_get_temp_dir(), 'env');
     file_put_contents($envFile, "DB_CONNECTION=sqlite\nDB_DATABASE=hall.sqlite\n");

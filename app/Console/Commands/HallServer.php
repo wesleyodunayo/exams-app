@@ -232,6 +232,29 @@ class HallServer extends Command
         return array_values(array_filter($names, fn (string $name) => getenv($name) !== false && ($fromFile[$name] ?? null) !== getenv($name)));
     }
 
+    /**
+     * The hall runs on a database on this computer: PostgreSQL installed here, or SQLite. One across
+     * the internet (such as the online site's) makes every saved answer wait on that connection.
+     *
+     * @return list<string>
+     */
+    public static function databaseWarnings(string $driver, ?string $host): array
+    {
+        if ($driver === 'sqlite') {
+            return [];
+        }
+
+        if ($driver !== 'pgsql') {
+            return ["The exam-hall server is meant to use PostgreSQL on this computer, not {$driver}: set DB_CONNECTION=pgsql in .env."];
+        }
+
+        if (! in_array(strtolower((string) $host), ['127.0.0.1', 'localhost', '::1'], true)) {
+            return ["The PostgreSQL database is on {$host}, not on this computer. The hall must not depend on another machine or the internet: install PostgreSQL here and set DB_HOST=127.0.0.1 in .env."];
+        }
+
+        return [];
+    }
+
     private function find(string $path, string $name, string $option): string
     {
         if (! is_file($path)) {
@@ -272,9 +295,10 @@ class HallServer extends Command
         if (config('app.debug')) {
             $this->warn('APP_DEBUG is on: set APP_DEBUG=false in .env so candidates never see error details.');
         }
-        $this->line('Database: '.DB::getDriverName().' ('.DB::connection()->getDatabaseName().')');
-        if (DB::getDriverName() !== 'sqlite') {
-            $this->warn('The exam-hall server is meant to use its own SQLite database: set DB_CONNECTION=sqlite in .env.');
+        $host = DB::connection()->getConfig('host');
+        $this->line('Database: '.DB::getDriverName().($host ? " on {$host}" : '').' ('.DB::connection()->getDatabaseName().')');
+        foreach (self::databaseWarnings(DB::getDriverName(), $host) as $warning) {
+            $this->warn($warning);
         }
         if (config('session.driver') === 'database') {
             $this->warn('SESSION_DRIVER is database: set SESSION_DRIVER=file in .env for a faster hall server.');
