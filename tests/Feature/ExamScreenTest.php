@@ -14,6 +14,7 @@ use App\Models\Question;
 use App\Models\QuestionOption;
 use App\Models\StaffCandidate;
 use App\Models\Topic;
+use App\Services\TabAwayService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Collection;
 
@@ -69,7 +70,8 @@ it('opens the exam page with the section start inside it', function () {
     $this->withSession([CandidateAuth::SESSION_KEY => $w['registration']->id, 'attempt_token' => 'tok'])
         ->get(route('candidate.exam.take'))->assertOk()
         ->assertSee('id="exam-screen"', false)->assertSee('data-screen="intro"', false)
-        ->assertSee('General Knowledge')->assertSee('Begin section');
+        ->assertSee('General Knowledge')->assertSee('Begin section')
+        ->assertSee('setInterval(heartbeat, '.(TabAwayService::HEARTBEAT_SECONDS * 1000).')', false);
 });
 
 it('gives the exam page only the next screen, and starts the clock when the section begins', function () {

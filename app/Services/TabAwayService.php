@@ -23,8 +23,15 @@ use Illuminate\Support\Carbon;
  */
 class TabAwayService
 {
-    /** Heartbeats this far apart are flagged for review: the connection, or the page, went quiet. */
-    public const HEARTBEAT_GAP_SECONDS = 30;
+    /**
+     * How often the exam page checks in. Heartbeats are most of the requests during an exam, so
+     * this sets how many candidates one server can hold; it also bounds how late a pause reaches
+     * the screen, and how late an absence the page failed to report is noticed.
+     */
+    public const HEARTBEAT_SECONDS = 15;
+
+    /** Heartbeats this far apart (three missed in a row) are flagged for review: the connection, or the page, went quiet. */
+    public const HEARTBEAT_GAP_SECONDS = 3 * self::HEARTBEAT_SECONDS;
 
     public function hidden(Attempt $attempt, ?Request $request = null, string $source = 'page'): void
     {

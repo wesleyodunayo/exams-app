@@ -161,7 +161,7 @@ class HallServer extends Command
 
             access_log off;
             sendfile off;
-            keepalive_timeout 30;
+            keepalive_timeout 5;
             client_max_body_size 64m;
             client_body_temp_path temp/client;
             fastcgi_temp_path temp/fastcgi;

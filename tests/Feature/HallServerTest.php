@@ -15,7 +15,8 @@ it('serves the public folder on the chosen port and shares PHP across every work
         ->not->toContain('server 127.0.0.1:9104;')
         ->toContain('try_files $uri $uri/ /index.php?$query_string;')
         ->toContain('fastcgi_param SCRIPT_FILENAME $document_root$fastcgi_script_name;')
-        ->toContain('location ~ /\.(?!well-known)');
+        ->toContain('location ~ /\.(?!well-known)')
+        ->toContain('keepalive_timeout 5;');
 });
 
 it('says what to install when nginx or php-cgi cannot be found', function () {

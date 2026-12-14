@@ -162,6 +162,16 @@ it('flags a long silence from the page for review but never charges for it', fun
     expect((float) submitExam($w)->penalty_marks)->toBe(0.0);
 });
 
+it('lets the page miss a heartbeat without flagging it', function () {
+    $w = tabExam();
+
+    asCandidate($w)->getJson(route('candidate.exam.state', ['visible' => 1]))->assertOk();
+    $this->travel(2 * TabAwayService::HEARTBEAT_SECONDS)->seconds();   // one heartbeat lost on the way
+    asCandidate($w)->getJson(route('candidate.exam.state', ['visible' => 1]))->assertOk();
+
+    expect(AttemptEvent::where('event_type', 'heartbeat_gap')->exists())->toBeFalse();
+});
+
 it('records moving to another window for review only', function () {
     tabRule();
     $w = tabExam();

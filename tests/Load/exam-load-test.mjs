@@ -21,7 +21,7 @@
  *   --ramp         seconds over which candidates sign in; 0 = all at once like a real start (default 30)
  *   --think-min    shortest time a candidate spends on a question, in seconds (default 5)
  *   --think-max    longest time a candidate spends on a question, in seconds (default 20)
- *   --heartbeat    seconds between heartbeats, as the exam page does (default 5)
+ *   --heartbeat    seconds between heartbeats, as the exam page does (default 15)
  *   --max-minutes  stop everything after this long (default 60)
  *
  * Remove the candidates afterwards: php artisan exams:load-test --cleanup
@@ -41,7 +41,7 @@ const FIRST = Number(args.start ?? 1);
 const RAMP_S = Number(args.ramp ?? 30);
 const THINK_MIN_S = Number(args['think-min'] ?? 5);
 const THINK_MAX_S = Number(args['think-max'] ?? 20);
-const HEARTBEAT_S = Number(args.heartbeat ?? 5);
+const HEARTBEAT_S = Number(args.heartbeat ?? 15);
 const MAX_MINUTES = Number(args['max-minutes'] ?? 60);
 const REQUEST_TIMEOUT_MS = 30_000;
 

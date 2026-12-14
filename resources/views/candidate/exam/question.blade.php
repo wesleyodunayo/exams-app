@@ -299,7 +299,7 @@
 
     start();
     heartbeat();
-    setInterval(heartbeat, 5000);
+    setInterval(heartbeat, {{ \App\Services\TabAwayService::HEARTBEAT_SECONDS * 1000 }});
 })();
 
 // ---- Exam copy protection ----
