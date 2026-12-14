@@ -6,7 +6,8 @@ use Illuminate\Database\Eloquent\Model;
 
 class AttemptEvent extends Model
 {
-    public $timestamps = false;
+    /** Stamped by the app, so the time is in the app's timezone like every other record (the database clock is UTC). */
+    public const UPDATED_AT = null;
 
     protected $guarded = [];
 

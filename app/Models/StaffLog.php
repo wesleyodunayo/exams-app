@@ -2,12 +2,15 @@
 
 namespace App\Models;
 
+use App\Support\Audit;
+use App\Support\AuditCatalog;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class StaffLog extends Model
 {
-    public $timestamps = false;
+    /** Stamped by the app, so the time is in the app's timezone like every other record (the database clock is UTC). */
+    public const UPDATED_AT = null;
 
     protected $guarded = [];
 
@@ -30,10 +33,10 @@ class StaffLog extends Model
     {
         static::create(['actor_id' => auth()->id(), 'target_id' => $targetId, 'action' => $action, 'detail' => $detail]);
 
-        \App\Support\Audit::record('staff.'.$action, 'accounts', \App\Support\AuditCatalog::staff($action).($detail ? ' · '.$detail : ''), [
+        Audit::record('staff.'.$action, 'accounts', AuditCatalog::staff($action).($detail ? ' · '.$detail : ''), [
             'subject_type' => $targetId ? 'user' : null,
             'subject_id' => $targetId,
-            'subject_label' => $targetId ? \App\Models\User::whereKey($targetId)->value('name') : null,
+            'subject_label' => $targetId ? User::whereKey($targetId)->value('name') : null,
         ]);
     }
 }

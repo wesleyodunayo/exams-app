@@ -2,12 +2,15 @@
 
 namespace App\Models;
 
+use App\Support\Audit;
+use App\Support\AuditCatalog;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class RegistrationLog extends Model
 {
-    public $timestamps = false;
+    /** Stamped by the app, so the time is in the app's timezone like every other record (the database clock is UTC). */
+    public const UPDATED_AT = null;
 
     protected $guarded = [];
 
@@ -33,9 +36,9 @@ class RegistrationLog extends Model
             'user_id' => auth()->id(),
         ]);
 
-        [$category, $text] = \App\Support\AuditCatalog::legacy($action);
+        [$category, $text] = AuditCatalog::legacy($action);
 
-        \App\Support\Audit::record('reg.'.$action, $category, $text.($detail ? ' · '.$detail : ''), [
+        Audit::record('reg.'.$action, $category, $text.($detail ? ' · '.$detail : ''), [
             'subject_type' => $registrationId ? 'registration' : null,
             'subject_id' => $registrationId,
             'subject_label' => $detail,
