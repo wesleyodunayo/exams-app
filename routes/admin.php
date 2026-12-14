@@ -27,4 +27,5 @@ Route::prefix('admin')
         Route::post('settings/reset', [SettingsController::class, 'reset'])->name('settings.reset');
 
         Route::post('backup', [BackupController::class, 'download'])->middleware('throttle:10,60')->name('backup.download');
+        Route::post('backup/restore', [BackupController::class, 'restore'])->middleware('throttle:5,60')->name('backup.restore');
     });

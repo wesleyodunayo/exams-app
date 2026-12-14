@@ -15,6 +15,7 @@ RUN apt-get update && apt-get install -y git unzip libpq-dev libzip-dev \
 
 # Keep compiled PHP in memory. Without this every request re-reads and recompiles Laravel,
 # which on a small server costs more than the request itself. Files never change in the image.
+# Uploads up to 64 MB, for a backup restored on System settings (the app limits other uploads itself).
 RUN { \
         echo 'opcache.enable=1'; \
         echo 'opcache.memory_consumption=96'; \
@@ -23,6 +24,8 @@ RUN { \
         echo 'opcache.validate_timestamps=0'; \
         echo 'realpath_cache_size=4096K'; \
         echo 'realpath_cache_ttl=600'; \
+        echo 'upload_max_filesize=64M'; \
+        echo 'post_max_size=64M'; \
     } > /usr/local/etc/php/conf.d/opcache-production.ini
 
 # Few PHP workers: each takes 30-40 MB, and the free server has 512 MB and a small share of a CPU.

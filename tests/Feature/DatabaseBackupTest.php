@@ -6,7 +6,9 @@ use App\Models\StaffCandidate;
 use App\Models\User;
 use App\Support\DatabaseBackup;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 uses(RefreshDatabase::class);
 
@@ -146,4 +148,52 @@ it('saves a backup from the command line', function () {
 
     config(['backup.password' => null]);
     $this->artisan('exams:backup')->expectsOutputToContain('Set BACKUP_PASSWORD')->assertFailed();
+});
+
+it('writes each table after the tables it refers to, so Postgres can restore it', function () {
+    $tables = DatabaseBackup::tables();
+    $at = array_flip($tables);
+
+    foreach ($tables as $table) {
+        foreach (Schema::getForeignKeys($table) as $key) {
+            if ($key['foreign_table'] !== $table && isset($at[$key['foreign_table']])) {
+                expect($at[$key['foreign_table']])->toBeLessThan($at[$table], "{$key['foreign_table']} must come before {$table}");
+            }
+        }
+    }
+
+    expect($at['users'])->toBeLessThan($at['exams'])
+        ->and($at['exams'])->toBeLessThan($at['exam_registrations'])
+        ->and($at['attempts'])->toBeLessThan($at['attempt_questions']);
+});
+
+it('lets the super admin replace all data with an uploaded backup, and audits it', function () {
+    $admin = backupAdmin();
+    ExamCategory::create(['kind' => 'staff_cadre', 'name' => 'From the hall', 'code' => 'HALL']);
+    $path = DatabaseBackup::create()['path'];
+    ExamCategory::query()->delete();
+    ExamCategory::create(['kind' => 'staff_cadre', 'name' => 'Only online', 'code' => 'ONLINE']);
+
+    $upload = fn () => new UploadedFile($path, 'hall.esbackup', 'application/octet-stream', null, true);
+
+    $this->actingAs($admin)->get(route('admin.settings.edit'))->assertSee('Restore from a backup');
+
+    $this->actingAs($admin)->from(route('admin.settings.edit'))
+        ->post(route('admin.backup.restore'), ['backup' => $upload(), 'backup_password' => BACKUP_PASSWORD, 'confirm' => 'replace'])
+        ->assertSessionHasErrors('confirm');
+    $this->actingAs($admin)->from(route('admin.settings.edit'))
+        ->post(route('admin.backup.restore'), ['backup' => $upload(), 'backup_password' => 'not it', 'confirm' => 'REPLACE'])
+        ->assertSessionHasErrors(['backup' => 'Wrong password, or the backup file is damaged. Nothing was changed.']);
+    expect(ExamCategory::pluck('name')->all())->toBe(['Only online']);
+
+    $this->actingAs(backupAdmin('exam_officer'))
+        ->post(route('admin.backup.restore'), ['backup' => $upload(), 'backup_password' => BACKUP_PASSWORD, 'confirm' => 'REPLACE'])
+        ->assertForbidden();
+
+    $this->actingAs($admin)
+        ->post(route('admin.backup.restore'), ['backup' => $upload(), 'backup_password' => BACKUP_PASSWORD, 'confirm' => 'REPLACE'])
+        ->assertRedirect(route('admin.settings.edit'))->assertSessionHas('status');
+
+    expect(ExamCategory::pluck('name')->all())->toBe(['From the hall'])
+        ->and(AuditLog::where('action', 'backup.restored')->exists())->toBeTrue();
 });

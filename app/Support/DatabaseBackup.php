@@ -14,7 +14,8 @@ use RuntimeException;
  *
  * The file is gzipped JSON lines, cut into 1 MB pieces that are each sealed with AES-256-GCM.
  * The key comes from the password (PBKDF2-SHA256). The last piece is marked, so a file that
- * was cut short is refused rather than half restored. It works the same on SQLite and MySQL.
+ * was cut short is refused rather than half restored. It works the same on SQLite, MySQL and
+ * Postgres, so a backup from the exam-hall server (SQLite) can be restored online (Postgres).
  */
 class DatabaseBackup
 {
@@ -42,12 +43,46 @@ class DatabaseBackup
         return 'examsphere-backup-'.now()->format('Y-m-d-His').'.esbackup';
     }
 
-    /** @return list<string> */
+    /**
+     * The tables to copy, each after the tables it refers to. Postgres checks foreign keys row by row
+     * and cannot switch that off for an ordinary user, so a restore must insert parents first.
+     *
+     * @return list<string>
+     */
     public static function tables(): array
     {
-        return collect(Schema::getTableListing(schemaQualified: false))
+        $tables = collect(Schema::getTableListing(schemaQualified: false))
             ->reject(fn (string $t) => in_array($t, self::SKIPPED_TABLES, true) || str_starts_with($t, 'sqlite_'))
             ->sort()->values()->all();
+
+        return self::parentsFirst($tables);
+    }
+
+    /**
+     * Order tables so each comes after every table its foreign keys point to. A table that refers to
+     * itself (a question's earlier version) is fine: rows are copied in id order, older rows first.
+     *
+     * @param  list<string>  $tables
+     * @return list<string>
+     */
+    public static function parentsFirst(array $tables): array
+    {
+        $parents = [];
+        foreach ($tables as $table) {
+            $parents[$table] = collect(Schema::getForeignKeys($table))->pluck('foreign_table')
+                ->filter(fn (string $parent) => $parent !== $table && in_array($parent, $tables, true))
+                ->unique()->values()->all();
+        }
+
+        $ordered = [];
+        while (count($ordered) < count($tables)) {
+            $ready = array_values(array_filter($tables, fn (string $t) => ! in_array($t, $ordered, true) && array_diff($parents[$t], $ordered) === []));
+
+            // A loop between tables cannot be ordered: keep the rest as they are rather than stop
+            $ordered = array_merge($ordered, $ready ?: array_values(array_diff($tables, $ordered)));
+        }
+
+        return $ordered;
     }
 
     /**
@@ -124,6 +159,7 @@ class DatabaseBackup
     {
         $existing = array_flip(Schema::getTableListing(schemaQualified: false));
         $columns = [];
+        $booleans = [];
         $counts = [];
         $skipped = [];
         $dropped = [];
@@ -133,7 +169,7 @@ class DatabaseBackup
         Schema::disableForeignKeyConstraints();
 
         try {
-            DB::transaction(function () use ($path, $password, $existing, &$columns, &$counts, &$skipped, &$dropped, &$header, &$ended) {
+            DB::transaction(function () use ($path, $password, $existing, &$columns, &$booleans, &$counts, &$skipped, &$dropped, &$header, &$ended) {
                 // SQLite ignores the switch above inside a transaction; deferring checks to the commit works there
                 if (DB::getDriverName() === 'sqlite') {
                     DB::statement('PRAGMA defer_foreign_keys = ON');
@@ -151,11 +187,11 @@ class DatabaseBackup
                         }
                         $header = $entry;
 
-                        // Empty every table first: emptying one later could cascade into rows already restored
-                        foreach ($header['tables'] ?? [] as $name) {
-                            if (isset($existing[$name])) {
-                                DB::table($name)->delete();
-                            }
+                        // Empty every table first: emptying one later could cascade into rows already restored.
+                        // Children before parents, so Postgres never sees a row lose what it points to.
+                        $toEmpty = array_values(array_filter($header['tables'] ?? [], fn (string $name) => isset($existing[$name])));
+                        foreach (array_reverse(self::parentsFirst($toEmpty)) as $name) {
+                            DB::table($name)->delete();
                         }
 
                         continue;
@@ -170,6 +206,13 @@ class DatabaseBackup
                         foreach (array_keys(array_diff_key($row, $columns[$table])) as $column) {
                             $dropped[] = $table.'.'.$column;
                             unset($row[$column]);
+                        }
+
+                        // SQLite and MySQL keep true/false as 1/0; Postgres refuses a number for a boolean
+                        foreach ($booleans[$table] as $column) {
+                            if (isset($row[$column])) {
+                                $row[$column] = (bool) $row[$column];
+                            }
                         }
 
                         $batch[] = $row;
@@ -200,6 +243,9 @@ class DatabaseBackup
                         }
 
                         $columns[$table] = array_flip(Schema::getColumnListing($table));
+                        $booleans[$table] = DB::getDriverName() === 'pgsql'
+                            ? collect(Schema::getColumns($table))->filter(fn (array $c) => in_array($c['type_name'], ['bool', 'boolean'], true))->pluck('name')->all()
+                            : [];
                         $counts[$table] = 0;
                     } elseif ($type === 'end') {
                         $ended = true;
@@ -210,6 +256,15 @@ class DatabaseBackup
 
                 if (! $ended) {
                     throw new RuntimeException('The backup is incomplete, so nothing was restored.');
+                }
+
+                // Postgres does not move its id counters past rows inserted with their own ids
+                if (DB::getDriverName() === 'pgsql') {
+                    foreach (array_keys($counts) as $name) {
+                        if (isset($columns[$name]['id'])) {
+                            DB::statement("select setval(pg_get_serial_sequence(?, 'id'), coalesce((select max(id) from \"{$name}\"), 1), (select max(id) from \"{$name}\") is not null)", [$name]);
+                        }
+                    }
                 }
             });
         } finally {

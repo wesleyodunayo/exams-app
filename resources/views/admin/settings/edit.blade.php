@@ -83,6 +83,34 @@
             <p class="text-sm font-semibold text-amber-800 dark:text-amber-300">Backups are not set up yet.</p>
             <p class="mt-1 text-sm {{ $muted }}">Set BACKUP_PASSWORD on the server (at least {{ \App\Support\DatabaseBackup::MIN_PASSWORD_LENGTH }} characters) and keep a copy of it somewhere safe. Without it, no backup can be opened.</p>
         @endif
+
+        <details class="mt-6 border-t border-slate-200 pt-5 dark:border-slate-700" @if ($errors->hasAny(['backup', 'backup_password', 'confirm'])) open @endif data-restore-backup>
+            <summary class="cursor-pointer font-semibold">Restore from a backup</summary>
+            <div class="mt-3 rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-900 dark:border-red-800 dark:bg-red-950 dark:text-red-200">
+                <p class="font-semibold">This replaces everything on this site with what is in the backup.</p>
+                <p class="mt-1">Use it to bring an exam's results back from the exam-hall server. Anything changed here after that backup was taken from this site is lost, so download a backup of this site first.</p>
+            </div>
+            <form method="POST" action="{{ route('admin.backup.restore') }}" enctype="multipart/form-data" class="mt-4 grid max-w-lg grid-cols-1 gap-3"
+                  onsubmit="const b = this.querySelector('button[type=submit]'); b.disabled = true; b.textContent = 'Restoring… do not close this page'">
+                @csrf
+                <div>
+                    <label for="backup" class="field-label">Backup file (.esbackup)</label>
+                    <input id="backup" name="backup" type="file" accept=".esbackup" required class="field">
+                    @error('backup')<p class="mt-1 text-sm text-red-700 dark:text-red-400">{{ $message }}</p>@enderror
+                </div>
+                <div>
+                    <label for="backup_password" class="field-label">Backup password</label>
+                    <input id="backup_password" name="backup_password" type="password" required autocomplete="off" class="field">
+                    @error('backup_password')<p class="mt-1 text-sm text-red-700 dark:text-red-400">{{ $message }}</p>@enderror
+                </div>
+                <div>
+                    <label for="confirm" class="field-label">Type REPLACE to confirm</label>
+                    <input id="confirm" name="confirm" required autocomplete="off" class="field">
+                    @error('confirm')<p class="mt-1 text-sm text-red-700 dark:text-red-400">{{ $message }}</p>@enderror
+                </div>
+                <div><button type="submit" class="btn btn-danger">Replace all data with this backup</button></div>
+            </form>
+        </details>
     </x-form-section>
 </div>
 @endsection
