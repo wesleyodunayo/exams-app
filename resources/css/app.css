@@ -168,6 +168,28 @@
         @apply border border-red-400 text-red-700 hover:bg-red-50 dark:text-red-300 dark:hover:bg-slate-700;
     }
 
+    /* On/off switch: a styled checkbox, so it still works with the keyboard and forms */
+    .switch {
+        @apply relative h-6 w-11 shrink-0 cursor-pointer appearance-none rounded-full bg-slate-300 transition-colors dark:bg-slate-600;
+    }
+
+    .switch::after {
+        @apply absolute left-[3px] top-[3px] h-[18px] w-[18px] rounded-full bg-white shadow transition-transform;
+        content: '';
+    }
+
+    .switch:checked {
+        @apply bg-blue-700;
+    }
+
+    .switch:checked::after {
+        transform: translateX(20px);
+    }
+
+    .switch:focus-visible {
+        @apply outline-2 outline-offset-2 outline-blue-600;
+    }
+
     /* Status chip: a dot plus the word, so colour never carries the meaning alone */
     .chip {
         @apply inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold;

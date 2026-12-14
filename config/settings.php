@@ -98,7 +98,7 @@ return [
         ],
         'mail.enabled' => [
             'group' => 'results', 'label' => 'Send emails from the system', 'unit' => '(0 = off, 1 = on)', 'default' => 0, 'min' => 0, 'max' => 1,
-            'help' => 'Turn on (1) only once a sending domain is set up. While off (0), emailed codes and email notifications are unavailable.',
+            'help' => 'Turn on only once a sending domain is set up. While off, emailed codes and email notifications are unavailable.',
         ],
         'mail.notice_daily_limit' => [
             'group' => 'results', 'label' => 'Bulk emails per day', 'unit' => 'emails (0 = no limit)', 'default' => 80, 'min' => 0, 'max' => 100000,

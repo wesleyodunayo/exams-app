@@ -1,6 +1,5 @@
 <?php
 
-use App\Http\Middleware\CandidateAuth;
 use App\Models\Applicant;
 use App\Models\Attempt;
 use App\Models\AttemptQuestion;
@@ -113,6 +112,16 @@ it('shows the standard value and allowed range beside each setting', function ()
         ->assertSee('Times an invigilator can give one candidate time back')
         ->assertSee('name="s_exam__max_time_grants"', false)
         ->assertSee('Exam day')->assertSee('Candidates checking their results')->assertSee('Intern applications')->assertSee('Staff accounts');
+});
+
+it('shows on/off settings as a switch that still sends 0 when switched off', function () {
+    Setting::create(['key' => 'mail.enabled', 'value' => '1']);
+
+    $this->actingAs(settingsUser())->get(route('admin.settings.edit'))->assertOk()
+        ->assertSee('<input type="hidden" name="s_mail__enabled" value="0">', false)
+        ->assertSee('id="s_mail__enabled" name="s_mail__enabled" type="checkbox" value="1" role="switch"', false)
+        ->assertDontSee('id="s_mail__enabled" name="s_mail__enabled" type="number"', false)
+        ->assertSee('Standard: off');
 });
 
 // ---- Saving
