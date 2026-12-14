@@ -2,9 +2,11 @@
 
 namespace App\Console\Commands;
 
+use Dotenv\Dotenv;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
+use Throwable;
 
 /**
  * Turns a Windows computer with Laravel Herd into the exam server for the lab: nginx answers the lab
@@ -215,6 +217,21 @@ class HallServer extends Command
         return $usable ?: ['<this computer\'s network address>'];
     }
 
+    /**
+     * Settings that do not come from .env: typed into the terminal earlier (they stay until the window
+     * closes) and quietly overriding the file.
+     *
+     * @param  list<string>  $names
+     * @return list<string>
+     */
+    public static function settingsNotFromEnvFile(array $names, ?string $envFile = null): array
+    {
+        $envFile ??= app()->environmentFilePath();
+        $fromFile = is_file($envFile) ? Dotenv::parse((string) file_get_contents($envFile)) : [];
+
+        return array_values(array_filter($names, fn (string $name) => getenv($name) !== false && ($fromFile[$name] ?? null) !== getenv($name)));
+    }
+
     private function find(string $path, string $name, string $option): string
     {
         if (! is_file($path)) {
@@ -226,6 +243,15 @@ class HallServer extends Command
 
     private function checkReady(int $port, int $workers): void
     {
+        try {
+            DB::connection()->getPdo();
+        } catch (Throwable $e) {
+            $leftovers = self::settingsNotFromEnvFile(['DB_CONNECTION', 'DB_URL', 'DB_HOST', 'DB_PORT', 'DB_DATABASE', 'DB_USERNAME', 'DB_PASSWORD']);
+
+            throw new RuntimeException('Could not open the '.DB::getDriverName().' database: '.strtok($e->getMessage(), "\n")
+                .($leftovers ? "\nThis window has database settings of its own (".implode(', ', $leftovers).') that override .env. Close it, open a new terminal and try again.' : ''));
+        }
+
         if (! is_file(public_path('build/manifest.json'))) {
             throw new RuntimeException('The page styles are not built yet. Run npm ci and then npm run build first.');
         }
@@ -246,8 +272,9 @@ class HallServer extends Command
         if (config('app.debug')) {
             $this->warn('APP_DEBUG is on: set APP_DEBUG=false in .env so candidates never see error details.');
         }
+        $this->line('Database: '.DB::getDriverName().' ('.DB::connection()->getDatabaseName().')');
         if (DB::getDriverName() !== 'sqlite') {
-            $this->line('Using the '.DB::getDriverName().' database from .env.');
+            $this->warn('The exam-hall server is meant to use its own SQLite database: set DB_CONNECTION=sqlite in .env.');
         }
         if (config('session.driver') === 'database') {
             $this->warn('SESSION_DRIVER is database: set SESSION_DRIVER=file in .env for a faster hall server.');

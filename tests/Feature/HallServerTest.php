@@ -20,3 +20,30 @@ it('says what to install when nginx or php-cgi cannot be found', function () {
         ->expectsOutputToContain('Could not find nginx at C:\\nowhere\\nginx.exe')
         ->assertFailed();
 });
+
+it('refuses to start when the database cannot be opened', function () {
+    config([
+        'database.connections.unreachable' => ['driver' => 'sqlite', 'database' => base_path('no-such-folder/exams.sqlite'), 'prefix' => ''],
+        'database.default' => 'unreachable',
+    ]);
+
+    $this->artisan('exams:hall-server', ['--nginx' => PHP_BINARY, '--php-cgi' => PHP_BINARY])
+        ->expectsOutputToContain('Could not open the sqlite database')
+        ->assertFailed();
+});
+
+it('spots database settings typed into the terminal that override .env', function () {
+    $envFile = tempnam(sys_get_temp_dir(), 'env');
+    file_put_contents($envFile, "DB_CONNECTION=sqlite\nDB_DATABASE=hall.sqlite\n");
+    putenv('HALL_TEST_SAME=sqlite');
+    putenv('HALL_TEST_TYPED=pgsql');
+    file_put_contents($envFile, "HALL_TEST_SAME=sqlite\n", FILE_APPEND);
+
+    try {
+        expect(HallServer::settingsNotFromEnvFile(['HALL_TEST_SAME', 'HALL_TEST_TYPED', 'HALL_TEST_UNSET'], $envFile))->toBe(['HALL_TEST_TYPED']);
+    } finally {
+        putenv('HALL_TEST_SAME');
+        putenv('HALL_TEST_TYPED');
+        unlink($envFile);
+    }
+});
