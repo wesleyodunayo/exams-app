@@ -68,6 +68,13 @@ return [
     'timezone' => env('APP_TIMEZONE', 'UTC'),
 
     /*
+    | In production every link is made https://, as the online site needs. The exam-hall server
+    | serves plain http:// on the local network and turns this off for its own PHP workers.
+    */
+
+    'force_https' => (bool) env('FORCE_HTTPS', true),
+
+    /*
     |--------------------------------------------------------------------------
     | Application Locale Configuration
     |--------------------------------------------------------------------------

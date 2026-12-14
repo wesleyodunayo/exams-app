@@ -58,7 +58,7 @@ class AppServiceProvider extends ServiceProvider
         // Every email that goes out counts towards today's total, for the "Bulk emails per day" limit
         Event::listen(MessageSent::class, fn () => MailBudget::countOne());
 
-        if (app()->environment('production')) {
+        if (app()->environment('production') && config('app.force_https')) {
             URL::forceScheme('https');
         }
     }

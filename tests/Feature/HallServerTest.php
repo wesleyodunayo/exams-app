@@ -1,6 +1,7 @@
 <?php
 
 use App\Console\Commands\HallServer;
+use App\Providers\AppServiceProvider;
 
 it('serves the public folder on the chosen port and shares PHP across every worker', function () {
     $config = HallServer::nginxConfig(8080, 3, 'C:\\Exams\\exams-app\\public');
@@ -30,6 +31,19 @@ it('refuses to start when the database cannot be opened', function () {
     $this->artisan('exams:hall-server', ['--nginx' => PHP_BINARY, '--php-cgi' => PHP_BINARY])
         ->expectsOutputToContain('Could not open the sqlite database')
         ->assertFailed();
+});
+
+it('keeps hall links on plain http in production, while the online site stays on https', function () {
+    $this->app->detectEnvironment(fn () => 'production');
+    expect(HallServer::WORKER_ENV)->toMatchArray(['FORCE_HTTPS' => 'false']);
+
+    config(['app.force_https' => false]);
+    (new AppServiceProvider($this->app))->boot();
+    expect(url('/build/app.css'))->toStartWith('http://');
+
+    config(['app.force_https' => true]);
+    (new AppServiceProvider($this->app))->boot();
+    expect(url('/build/app.css'))->toStartWith('https://');
 });
 
 it('accepts PostgreSQL on this computer and warns about one on another machine', function () {

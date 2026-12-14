@@ -21,6 +21,14 @@ class HallServer extends Command
     /** Workers listen on 127.0.0.1 from this port upwards. */
     public const FIRST_WORKER_PORT = 9101;
 
+    /**
+     * Added to each worker's environment: php-cgi otherwise quits after 500 requests, and the hall
+     * serves plain http://, so links must not be forced to https:// as they are online.
+     *
+     * @var array<string, string>
+     */
+    public const WORKER_ENV = ['PHP_FCGI_MAX_REQUESTS' => '0', 'FORCE_HTTPS' => 'false'];
+
     protected $signature = 'exams:hall-server
         {--port=8080 : The port the lab computers connect to}
         {--workers=8 : How many PHP workers answer at the same time}
@@ -295,6 +303,9 @@ class HallServer extends Command
         if (config('app.debug')) {
             $this->warn('APP_DEBUG is on: set APP_DEBUG=false in .env so candidates never see error details.');
         }
+        if (app()->configurationIsCached()) {
+            $this->warn('The settings are cached, so the hall server cannot adjust them and pages may load without styling: run php artisan config:clear.');
+        }
         $host = DB::connection()->getConfig('host');
         $this->line('Database: '.DB::getDriverName().($host ? " on {$host}" : '').' ('.DB::connection()->getDatabaseName().')');
         foreach (self::databaseWarnings(DB::getDriverName(), $host) as $warning) {
@@ -316,8 +327,7 @@ class HallServer extends Command
             array_splice($command, 1, 0, ['-c', $ini]);
         }
 
-        // php-cgi otherwise quits after 500 requests
-        $this->start('worker '.$port, [...$command, '-d', 'opcache.enable=1', '-d', 'upload_max_filesize=64M', '-d', 'post_max_size=64M'], base_path(), ['PHP_FCGI_MAX_REQUESTS' => '0']);
+        $this->start('worker '.$port, [...$command, '-d', 'opcache.enable=1', '-d', 'upload_max_filesize=64M', '-d', 'post_max_size=64M'], base_path(), self::WORKER_ENV);
     }
 
     /** @param  list<string>  $command */
