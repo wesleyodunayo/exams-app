@@ -16,7 +16,7 @@
 
         <p class="mt-5 text-sm text-slate-600 dark:text-slate-300">The timer for the first question starts when you press the button. You cannot go back to an earlier question.</p>
 
-        <form id="begin-form" method="POST" action="{{ route('candidate.exam.section-begin') }}">
+        <form id="begin-form" method="POST" action="{{ ($urls ?? \App\Support\ExamScreenUrls::real())['begin'] }}">
             @csrf
             <button type="submit" class="btn btn-primary mt-6 w-full py-3.5 text-lg">Begin section</button>
         </form>

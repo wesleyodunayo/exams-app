@@ -2,18 +2,30 @@
 
 @section('title', $title)
 
+@php
+    // The practice exam runs this same page against its own addresses (see PracticeController)
+    $urls ??= \App\Support\ExamScreenUrls::real();
+    $practice ??= false;
+@endphp
+
 @section('body')
 {{--
     The exam page. It stays loaded for the whole exam: each section start and each question is
     swapped into #exam-screen without a reload, so full screen and the tab tracking carry on
     across questions. The server still decides what is current; the page only asks it.
 --}}
+@if ($practice)
+    <div class="bg-marker-400 px-4 py-2 text-center text-sm font-semibold text-blue-950" data-practice-banner>
+        Practice exam. Nothing here is marked or saved, and leaving the page costs nothing. On exam day the screen works the same way.
+        <a href="{{ route('practice.index') }}" class="ml-1 underline">Stop</a>
+    </div>
+@endif
 <div id="exam" class="mx-auto max-w-3xl px-4 pb-10 pt-6 sm:px-6"
      data-csrf="{{ csrf_token() }}"
-     data-take-url="{{ route('candidate.exam.take') }}"
-     data-save-url="{{ route('candidate.exam.answer') }}"
-     data-event-url="{{ route('candidate.exam.event') }}"
-     data-state-url="{{ route('candidate.exam.state') }}"
+     data-take-url="{{ $urls['take'] }}"
+     data-save-url="{{ $urls['save'] }}"
+     data-event-url="{{ $urls['event'] }}"
+     data-state-url="{{ $urls['state'] }}"
      data-warn-seconds="{{ \App\Support\Settings::int('exam.warn_seconds') }}"
      data-critical-seconds="{{ min(\App\Support\Settings::int('exam.critical_seconds'), \App\Support\Settings::int('exam.warn_seconds') - 1) }}"
      data-tab-grace-ms="{{ \App\Support\Settings::int('exam.tab_grace_seconds') * 1000 }}">
@@ -28,7 +40,7 @@
 
     <div id="away-warning" class="mb-4 hidden rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-900 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-200" role="alert"></div>
 
-    <div id="exam-screen">@include('candidate.exam.partials.'.$screen, $data)</div>
+    <div id="exam-screen">@include('candidate.exam.partials.'.$screen, $data + ['urls' => $urls])</div>
 </div>
 
 <script>

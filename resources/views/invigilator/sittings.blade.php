@@ -29,7 +29,7 @@
                     @endif
                 </span></label></li>
             <li><label class="flex gap-2.5"><input type="checkbox" class="mt-0.5 shrink-0">
-                <span><b>Test one lab computer.</b> Open the <a href="{{ route('candidate.login') }}" target="_blank" class="font-semibold text-blue-700 hover:underline dark:text-blue-400">candidate sign-in page</a> and check that it loads quickly and the browser can go full screen.</span></label></li>
+                <span><b>Test one lab computer.</b> Run the <a href="{{ route('practice.index') }}" target="_blank" class="font-semibold text-blue-700 hover:underline dark:text-blue-400">practice exam</a> on it: check it loads quickly, goes full screen, and the timer runs. Candidates who arrive early can try it too.</span></label></li>
             <li><label class="flex gap-2.5"><input type="checkbox" class="mt-0.5 shrink-0">
                 <span><b>Know where the tools are.</b> Open a sitting below to check candidates in, admit them, reissue a lost PIN or unlock an account.</span></label></li>
             <li><label class="flex gap-2.5"><input type="checkbox" class="mt-0.5 shrink-0">

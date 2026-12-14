@@ -19,7 +19,7 @@
         </div>
     </header>
 
-    <form id="answer-form" method="POST" action="{{ route('candidate.exam.next') }}" class="panel p-5 sm:p-7">
+    <form id="answer-form" method="POST" action="{{ ($urls ?? \App\Support\ExamScreenUrls::real())['next'] }}" class="panel p-5 sm:p-7">
         @csrf
         <input type="hidden" name="question" value="{{ $aq->id }}">
 

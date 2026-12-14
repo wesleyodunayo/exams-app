@@ -27,7 +27,8 @@
     <button type="submit" id="submit-btn" class="btn btn-primary mt-6 w-full py-3">Sign in</button>
 </form>
 
-<p class="mt-8 border-t border-slate-200 pt-5 text-sm text-slate-600 dark:border-slate-700 dark:text-slate-300">No PIN yet? An invigilator gives you one when you check in at the venue.</p>
+<p class="mt-8 border-t border-slate-200 pt-5 text-sm text-slate-600 dark:border-slate-700 dark:text-slate-300">No PIN yet? An invigilator gives you one when you check in at the venue.
+    <a href="{{ route('practice.index') }}" class="mt-2 block font-semibold text-blue-700 hover:underline dark:text-blue-300">Not sure how the exam screen works? Try a practice exam first.</a></p>
 
 <script>
     const pin = document.getElementById('pin');

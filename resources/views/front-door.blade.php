@@ -24,6 +24,8 @@
                 </span>
             </a>
 
+            <a href="{{ route('practice.index') }}" class="block rounded-xl px-4 pb-3 text-sm font-semibold text-blue-700 hover:underline dark:text-blue-300">New to exams on a computer? Try a practice exam</a>
+
             <a href="{{ $intake ? route('intern.register') : route('intern.login') }}" class="group flex items-center justify-between gap-4 rounded-xl p-4 hover:bg-blue-50 dark:hover:bg-slate-700">
                 <span>
                     <span class="font-display block text-xl font-bold">{{ $intake ? 'Apply for the internship' : 'Check my internship application' }}</span>

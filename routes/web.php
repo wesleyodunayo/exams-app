@@ -17,3 +17,4 @@ require __DIR__.'/candidate.php';
 require __DIR__.'/staff.php';
 require __DIR__.'/intern.php';
 require __DIR__.'/my-results.php';
+require __DIR__.'/practice.php';
