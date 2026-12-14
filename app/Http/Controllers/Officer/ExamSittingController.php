@@ -5,9 +5,12 @@ namespace App\Http\Controllers\Officer;
 use App\Http\Controllers\Controller;
 use App\Models\Exam;
 use App\Models\ExamSession;
+use App\Services\AttemptService;
+use App\Support\Audit;
 use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
@@ -58,12 +61,22 @@ class ExamSittingController extends Controller
         return redirect()->route('officer.exams.sittings.index', $exam)->with('status', 'Sitting saved.');
     }
 
-    public function close(Exam $exam, ExamSession $sitting): RedirectResponse
+    public function close(Exam $exam, ExamSession $sitting, AttemptService $attempts): RedirectResponse
     {
         $this->belongs($exam, $sitting);
         $sitting->update(['status' => 'closed']);
 
-        return redirect()->route('officer.exams.sittings.index', $exam)->with('status', 'Sitting closed. Candidates can no longer sign in to it.');
+        // Exams walked away from in this sitting are submitted now, if their time is fully over
+        $submitted = $attempts->finishAbandoned($exam->id, $sitting->id);
+        if ($submitted > 0) {
+            Audit::record('results.unfinished_submitted', 'results', "Submitted {$submitted} unfinished ".Str::plural('exam', $submitted)." (when closing {$sitting->name}) · {$exam->title}", [
+                'exam_id' => $exam->id, 'subject_type' => 'exam', 'subject_id' => $exam->id, 'subject_label' => $exam->title,
+                'meta' => ['count' => $submitted, 'how' => 'when closing a sitting', 'sitting' => $sitting->name],
+            ]);
+        }
+
+        return redirect()->route('officer.exams.sittings.index', $exam)->with('status', 'Sitting closed. Candidates can no longer sign in to it.'
+            .($submitted > 0 ? " {$submitted} unfinished ".Str::plural('exam', $submitted).' left by candidates who did not come back '.($submitted === 1 ? 'was' : 'were').' submitted with the answers saved so far.' : ''));
     }
 
     public function reopen(Exam $exam, ExamSession $sitting): RedirectResponse

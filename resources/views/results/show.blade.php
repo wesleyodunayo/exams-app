@@ -64,6 +64,25 @@
             absent: <b>{{ $counts['absent'] ?? 0 }}</b>
         </p>
 
+        @if ($canManage && $unfinished->isNotEmpty())
+            @php
+                $ready = $unfinished->where('abandoned', true)->count();
+                $later = $unfinished->where('abandoned', false);
+            @endphp
+            <div class="mt-3 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-100" data-unfinished>
+                @if ($ready > 0)
+                    <p><b>{{ $ready }} {{ $ready === 1 ? 'exam was' : 'exams were' }} left unfinished</b>, for example a computer that died or a candidate who left. The sitting and the whole exam time are over, so {{ $ready === 1 ? 'it' : 'they' }} can be submitted with the answers saved so far. Results cannot be released until then. Releasing results does this for you.</p>
+                    <form method="POST" action="{{ route('results.exams.finish-unfinished', $exam) }}" class="mt-2" onsubmit="return confirm('Submit {{ $ready }} unfinished {{ $ready === 1 ? 'exam' : 'exams' }} with the answers saved so far?')">
+                        @csrf
+                        <button class="btn btn-outline btn-sm">Submit {{ $ready }} unfinished {{ $ready === 1 ? 'exam' : 'exams' }}</button>
+                    </form>
+                @endif
+                @if ($later->isNotEmpty())
+                    <p class="{{ $ready > 0 ? 'mt-2' : '' }}">{{ $later->count() }} {{ $later->count() === 1 ? 'candidate is' : 'candidates are' }} still writing, or could be. If {{ $later->count() === 1 ? 'they have' : 'any have' }} left, {{ $later->count() === 1 ? 'the exam' : 'their exams' }} can be submitted from {{ $later->max('after')->format('g:i A, j M') }}.</p>
+                @endif
+            </div>
+        @endif
+
         @if ($tiesAtCutoff)
             <p class="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-100">Candidates tied at the cut-off, so more than {{ $exam->top_n }} are shortlisted. Choose a tie-break on the exam if you want a stricter list.</p>
         @endif

@@ -19,6 +19,7 @@ Route::prefix('results')
             Route::get('attempts/{attempt}', [ResultController::class, 'attempt'])->name('attempts.show');
             Route::get('exams/{exam}/analysis', [ResultController::class, 'analysis'])->name('exams.analysis');
             Route::post('exams/{exam}/release', [ResultController::class, 'release'])->name('exams.release');
+            Route::post('exams/{exam}/finish-unfinished', [ResultController::class, 'finishUnfinished'])->name('exams.finish-unfinished');
             Route::post('exams/{exam}/withdraw', [ResultController::class, 'withdraw'])->name('exams.withdraw');
 
             // Sends email to candidates, so it is blocked while email is switched off.

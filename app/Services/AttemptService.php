@@ -11,7 +11,9 @@ use App\Models\Question;
 use App\Models\Result;
 use App\Models\SectionResult;
 use App\Support\Settings;
+use Carbon\CarbonInterface;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -199,6 +201,59 @@ class AttemptService
             $this->computeResult($attempt);
             $this->event($attempt, 'submitted', null, ['reason' => $reason]);
         });
+    }
+
+    /**
+     * The latest moment an attempt could still honestly be running: the sitting's end, plus the whole
+     * exam's time (stretched by any extra-time allowance), plus ten minutes. After that it was abandoned,
+     * for example a computer that died and a candidate who never came back.
+     */
+    public function abandonAfter(Attempt $attempt): CarbonInterface
+    {
+        $registration = $attempt->registration;
+        $multiplier = (float) ($registration->extra_time_multiplier ?: 1);
+
+        return $registration->examSession->ends_at->copy()
+            ->addSeconds((int) round($registration->exam->totalSeconds() * $multiplier) + 600);
+    }
+
+    /**
+     * Unfinished attempts, optionally for one exam or sitting, with when each may be submitted.
+     * A paused sitting's attempts are never abandoned: their clocks are stopped.
+     *
+     * @return Collection<int, array{attempt: Attempt, after: CarbonInterface, abandoned: bool}>
+     */
+    public function unfinished(?int $examId = null, ?int $sittingId = null): Collection
+    {
+        return Attempt::where('status', 'in_progress')
+            ->whereHas('registration', fn ($q) => $q
+                ->when($examId, fn ($q) => $q->where('exam_id', $examId))
+                ->when($sittingId, fn ($q) => $q->where('exam_session_id', $sittingId)))
+            ->with('registration.exam.sections', 'registration.examSession')
+            ->get()
+            ->filter(fn (Attempt $a) => $a->registration?->examSession !== null)
+            ->map(function (Attempt $attempt) {
+                $after = $this->abandonAfter($attempt);
+
+                return [
+                    'attempt' => $attempt,
+                    'after' => $after,
+                    'abandoned' => ! $attempt->registration->examSession->isPaused() && now()->gt($after),
+                ];
+            })
+            ->values();
+    }
+
+    /** Submit every abandoned attempt (optionally for one exam or sitting) as it stands. Returns how many. */
+    public function finishAbandoned(?int $examId = null, ?int $sittingId = null): int
+    {
+        $abandoned = $this->unfinished($examId, $sittingId)->where('abandoned', true);
+
+        foreach ($abandoned as $row) {
+            $this->finish($row['attempt'], 'time_expired');
+        }
+
+        return $abandoned->count();
     }
 
     public function event(Attempt $attempt, string $type, ?Request $request = null, ?array $meta = null): void

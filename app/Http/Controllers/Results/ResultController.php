@@ -98,6 +98,33 @@ class ResultController extends Controller
             'tieSection' => $this->ranking->tieBreakSection($exam),
             'canManage' => in_array($request->user()->role, ['exam_officer', 'super_admin'], true),
             'tiesAtCutoff' => $exam->top_n && $rows->where('shortlisted', true)->count() > $exam->top_n,
+            'unfinished' => app(AttemptService::class)->unfinished($exam->id),
+        ]);
+    }
+
+    /**
+     * Submit, as they stand, the exams candidates walked away from (a computer that died, a candidate
+     * who left). Only once the sitting has ended and the whole exam's time has passed, so nobody who
+     * could still be writing is cut off. Done here because the free host has no scheduler.
+     */
+    public function finishUnfinished(AttemptService $attempts, Exam $exam): RedirectResponse
+    {
+        $count = $attempts->finishAbandoned($exam->id);
+
+        if ($count === 0) {
+            return $this->back($exam, 'error', 'No unfinished exam can be submitted yet. Each one can be submitted once its sitting and the whole exam time have passed.');
+        }
+
+        $this->recordAbandoned($exam, $count, 'by hand');
+
+        return $this->back($exam, 'status', $count.' unfinished '.Str::plural('exam', $count).' submitted with the answers saved so far. '.($count === 1 ? 'Its result is' : 'Their results are').' now in the list.');
+    }
+
+    private function recordAbandoned(Exam $exam, int $count, string $how): void
+    {
+        Audit::record('results.unfinished_submitted', 'results', "Submitted {$count} unfinished ".Str::plural('exam', $count)." ({$how}) · {$exam->title}", [
+            'exam_id' => $exam->id, 'subject_type' => 'exam', 'subject_id' => $exam->id, 'subject_label' => $exam->title,
+            'meta' => ['count' => $count, 'how' => $how],
         ]);
     }
 
@@ -228,9 +255,17 @@ class ResultController extends Controller
             return $this->back($exam, 'error', 'There are no results to release yet.');
         }
 
+        // Exams walked away from would block the release for ever: submit them first
+        if (($abandoned = app(AttemptService::class)->finishAbandoned($exam->id)) > 0) {
+            $this->recordAbandoned($exam, $abandoned, 'when releasing results');
+        }
+
         $writing = ExamRegistration::where('exam_id', $exam->id)->where('status', 'in_progress')->count();
         if ($writing > 0) {
-            return $this->back($exam, 'error', "{$writing} candidate(s) are still writing. Wait until they finish, or run php artisan exams:finalize-attempts, then release.");
+            $after = app(AttemptService::class)->unfinished($exam->id)->max('after');
+
+            return $this->back($exam, 'error', "{$writing} candidate(s) are still writing, so results cannot be released yet."
+                .($after ? ' If they have left, their exams can be submitted from '.$after->format('g:i A, j M').'; releasing then does it for you.' : ''));
         }
 
         // The release always goes ahead; only the email part waits while email is switched off
