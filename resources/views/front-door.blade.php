@@ -3,12 +3,12 @@
 @section('title', 'Welcome')
 
 @section('body')
-<div class="omr-field flex min-h-screen flex-col px-5 py-8 text-white sm:px-10 lg:px-16">
+<div class="omr-field flex min-h-screen overflow-x-clip flex-col px-5 py-8 text-white sm:px-10 lg:px-16">
     <x-brand :dark="true" />
 
     <main id="main" class="mx-auto flex w-full max-w-5xl flex-1 flex-col justify-center gap-10 py-12 lg:flex-row lg:items-center lg:gap-16">
         <div class="relative isolate max-w-xl lg:flex-1">
-            <div class="pointer-events-none absolute -inset-x-16 -inset-y-16 -z-10 bg-[radial-gradient(closest-side,var(--color-blue-900)_60%,transparent)]" aria-hidden="true"></div>
+            <div class="pointer-events-none absolute -inset-x-20 -inset-y-28 -z-10 bg-[radial-gradient(farthest-side,var(--color-blue-900)_80%,transparent)]" aria-hidden="true"></div>
             <h1 class="font-display text-4xl font-extrabold leading-[1.05] tracking-tight sm:text-5xl lg:text-6xl">Promotion and internship exams, on screen.</h1>
             <p class="mt-5 max-w-md text-lg text-blue-100">Pick the option that fits you. You will need your file number or application number on exam day.</p>
         </div>

@@ -35,7 +35,7 @@
                             <div class="shrink-0 text-right text-xs {{ $muted }}">{{ $num($pq->marks) }} mark{{ (float) $pq->marks === 1.0 ? '' : 's' }}<br>{{ $pq->seconds_allowed }} sec</div>
                         </div>
                         <div class="mt-0.5 text-xs {{ $muted }}">{{ $q->topic->name }} · {{ \App\Models\Question::TYPES[$q->type] ?? $q->type }}</div>
-                        <ul class="mt-2 grid gap-1 text-sm sm:grid-cols-2">
+                        <ul class="mt-2 grid grid-cols-1 gap-1 text-sm sm:grid-cols-2">
                             @foreach ($q->options as $o)
                                 <li class="flex items-start gap-2.5 rounded-lg px-2 py-1.5 {{ $o->is_correct ? 'bg-green-50 dark:bg-green-950' : '' }}">
                                     <span class="font-display grid h-6 w-6 shrink-0 place-items-center rounded-full border-[1.5px] text-xs font-bold {{ $o->is_correct ? 'border-green-700 bg-green-700 text-white' : 'border-slate-400 text-slate-600 dark:text-slate-300' }}" aria-hidden="true">@if ($o->is_correct)<x-icon name="check" class="h-3.5 w-3.5" />@else{{ chr(64 + $loop->iteration) }}@endif</span>

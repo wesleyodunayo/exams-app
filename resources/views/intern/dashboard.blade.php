@@ -36,7 +36,7 @@
         <span class="rounded-full px-3 py-1 text-sm font-semibold {{ $badge }}">{{ $applicant->statusLabel() }}</span>
     </div>
 
-    <dl class="mt-4 grid gap-2 text-sm sm:grid-cols-2">
+    <dl class="mt-4 grid grid-cols-1 gap-2 text-sm sm:grid-cols-2">
         <div><dt class="text-slate-500">Application number</dt><dd class="font-mono font-semibold">{{ $applicant->application_number }}</dd></div>
         <div><dt class="text-slate-500">Discipline</dt><dd class="font-semibold">{{ $applicant->category?->name ?? 'Not chosen yet' }}</dd></div>
     </dl>

@@ -19,6 +19,7 @@
         <p class="text-sm text-slate-600">Ranked results · {{ $exam->category->name }} · pass mark {{ $num($exam->pass_mark) }}{{ $exam->pass_mark_type === 'percentage' ? '%' : ' marks' }}@if ($exam->top_n) · shortlist: top {{ $exam->top_n }}@endif · printed {{ now()->format('j M Y, g:i A') }}</p>
     </div>
 
+    <div class="overflow-x-auto print:overflow-visible">
     <table class="w-full border-collapse text-left text-sm">
         <thead>
             <tr class="border-y-2 border-slate-800 text-xs font-bold uppercase">
@@ -43,6 +44,7 @@
         @endforeach
         </tbody>
     </table>
+    </div>
 
     @if ($rows->isEmpty())<p class="mt-4 text-sm text-slate-500">No results yet.</p>@endif
     @if ($rows->contains(fn ($row) => $row['result']->penaltyApplied() > 0))<p class="mt-3 text-xs text-slate-600">* Score from the answers, less a penalty for staying away from the exam tab too long.</p>@endif

@@ -32,10 +32,10 @@
     @csrf
     @if ($mode === 'edit') @method('PUT') @endif
 
-    <div class="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_17rem]">
+    <div class="grid grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,1fr)_17rem]">
         <div class="space-y-6">
             <x-form-section title="Exam details">
-                <div class="grid gap-4 sm:grid-cols-2">
+                <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <div class="sm:col-span-2">
                         <label for="title" class="{{ $label }}">Title</label>
                         <input id="title" name="title" value="{{ old('title', $exam->title) }}" required maxlength="255" placeholder="Nursing Officer I Promotion Examination 2026" class="{{ $input }}">
@@ -86,7 +86,7 @@
             </x-form-section>
 
             <x-form-section title="Scoring and results">
-                <div class="grid gap-4 sm:grid-cols-2">
+                <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <div>
                         <label for="pass_mark" class="{{ $label }}">Pass mark (overall)</label>
                         <div class="flex gap-2">
@@ -183,7 +183,7 @@
             <input type="hidden" name="sections[${i}][id]" value="${esc(d.id)}">
             <span class="section-no font-display grid h-9 w-9 shrink-0 place-items-center rounded-full border-2 border-slate-300 text-base font-bold dark:border-slate-500" aria-hidden="true"></span>
             <div class="min-w-0 flex-1">
-            <div class="grid gap-3 sm:grid-cols-12">
+            <div class="grid grid-cols-1 gap-3 sm:grid-cols-12">
                 <div class="sm:col-span-12">
                     <label class="mb-1 block text-sm font-semibold">Section title</label>
                     <input name="sections[${i}][title]" value="${esc(d.title)}" required maxlength="255" placeholder="General Knowledge" class="${inputCls}">

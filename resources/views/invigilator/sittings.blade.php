@@ -44,7 +44,7 @@
 @if ($today->isEmpty())
     <div class="panel mb-8 text-sm {{ $muted }}">No sittings today.</div>
 @else
-    <div class="mb-8 grid gap-4 lg:grid-cols-2">
+    <div class="mb-8 grid grid-cols-1 gap-4 lg:grid-cols-2">
         @foreach ($today as $s)
             @php
                 $c = $counts->get($s->id, collect());

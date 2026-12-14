@@ -51,7 +51,7 @@
 @elseif ($sitting->status !== 'closed')
     <details class="panel mb-5" @if ($errors->has('reason') || $errors->has('seconds')) open @endif>
         <summary class="cursor-pointer font-semibold">Something went wrong? Pause the sitting or give time back</summary>
-        <div class="mt-4 grid gap-5 lg:grid-cols-2">
+        <div class="mt-4 grid grid-cols-1 gap-5 lg:grid-cols-2">
             <form method="POST" action="{{ route('invigilator.sittings.pause', $sitting) }}" class="space-y-3 rounded-lg border border-slate-200 p-4 dark:border-slate-700">
                 @csrf
                 <h3 class="font-display text-lg font-bold">Pause the sitting</h3>

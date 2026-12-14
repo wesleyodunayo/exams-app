@@ -17,7 +17,7 @@
 
     <form method="POST" action="{{ route('intern.register.store') }}">
         @csrf
-        <div class="grid gap-x-4 sm:grid-cols-2">
+        <div class="grid grid-cols-1 gap-x-4 sm:grid-cols-2">
             <div>
                 <label for="surname" class="field-label">Surname</label>
                 <input id="surname" name="surname" value="{{ old('surname') }}" required maxlength="255" autocomplete="family-name" class="field">

@@ -9,8 +9,7 @@
 @endphp
 
 @section('content')
-<h1 class="text-2xl font-bold">Intern applicants</h1>
-<p class="mb-4 text-sm text-slate-500 dark:text-slate-400">Check each applicant's documents, then approve, reject with a reason, or return for correction.</p>
+<x-page-head title="Intern applicants" subtitle="Check each applicant's documents, then approve, reject with a reason, or return for correction." />
 
 @php($used = \App\Support\DocumentStorage::usedBytes())
 @php($limit = \App\Support\DocumentStorage::limitBytes())
@@ -33,9 +32,9 @@
     @endforeach
 </nav>
 
-<form method="GET" class="mb-4 flex flex-wrap gap-2">
+<form method="GET" class="mb-4 grid grid-cols-1 gap-2 sm:flex sm:flex-wrap">
     <input type="hidden" name="status" value="{{ $status }}">
-    <input name="q" value="{{ $term }}" placeholder="Name, email or application no." class="{{ $input }} w-64">
+    <input name="q" value="{{ $term }}" placeholder="Name, email or application no." class="{{ $input }} sm:w-64">
     <select name="intake" class="{{ $input }}">
         <option value="">All windows</option>
         @foreach ($intakes as $i)<option value="{{ $i->id }}" @selected((string) request('intake') === (string) $i->id)>{{ $i->name }}</option>@endforeach

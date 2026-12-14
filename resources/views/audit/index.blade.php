@@ -30,7 +30,7 @@
     @endforeach
 </nav>
 
-<form method="GET" action="{{ route('audit.index') }}" class="panel mb-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-6" role="search">
+<form method="GET" action="{{ route('audit.index') }}" class="panel mb-5 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-6" role="search">
     @if (! empty($filters['category']))<input type="hidden" name="category" value="{{ $filters['category'] }}">@endif
     <div class="lg:col-span-2">
         <label for="q" class="mb-1 block text-sm font-semibold">Search</label>
@@ -72,7 +72,7 @@
         <ul class="divide-y divide-slate-200 dark:divide-slate-700">
             @foreach ($logs as $log)
                 @php $hasDetail = $log->reason || ! empty($log->meta['changes']) || $log->ip_address || ! empty($log->meta['email']) || ! empty($log->meta['filters']) || ! empty($log->meta['failed_attempts']) || ! empty($log->meta['count']); @endphp
-                <li class="grid gap-x-6 gap-y-1 px-5 py-3.5 sm:grid-cols-[9.5rem_11rem_1fr]">
+                <li class="grid grid-cols-1 gap-x-6 gap-y-1 px-5 py-3.5 sm:grid-cols-[9.5rem_11rem_1fr]">
                     <div class="text-sm tabular-nums {{ $muted }}">
                         <time datetime="{{ $log->created_at->toIso8601String() }}"><span class="block font-semibold text-slate-800 dark:text-slate-100">{{ $log->created_at->format('j M Y') }}</span>{{ $log->created_at->format('g:i:s A') }}</time>
                     </div>

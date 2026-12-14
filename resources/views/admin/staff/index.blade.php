@@ -19,15 +19,11 @@
 @endphp
 
 @section('content')
-<div class="mb-5 flex flex-wrap items-center justify-between gap-3">
-    <div>
-        <h1 class="text-2xl font-bold">Staff accounts</h1>
-        <p class="text-sm {{ $muted }}">Everyone who signs in at the staff login: exam officers, authors, reviewers, invigilators and the committee.</p>
-    </div>
-    <a href="{{ route('admin.staff.create') }}" class="btn btn-primary">New account</a>
-</div>
+<x-page-head title="Staff accounts" subtitle="Everyone who signs in at the staff login: exam officers, authors, reviewers, invigilators and the committee.">
+    <x-slot:actions><a href="{{ route('admin.staff.create') }}" class="btn btn-primary">New account</a></x-slot:actions>
+</x-page-head>
 
-<form method="GET" action="{{ route('admin.staff.index') }}" class="mb-4 grid gap-2 sm:grid-cols-5">
+<form method="GET" action="{{ route('admin.staff.index') }}" class="mb-4 grid grid-cols-1 gap-2 sm:grid-cols-5">
     <input type="search" name="q" value="{{ request('q') }}" placeholder="Search name, email or file number" class="{{ $input }} sm:col-span-2">
     <select name="role" class="{{ $input }}">
         <option value="">All roles</option>
@@ -47,7 +43,7 @@
         <table class="ledger w-full text-left text-sm">
             <thead>
                 <tr class="border-b border-slate-200 text-xs font-semibold text-slate-500 dark:border-slate-700 dark:text-slate-400">
-                    <th class="py-2 pr-2">Name</th><th class="px-2 py-2">Role</th><th class="px-2 py-2">File number</th><th class="px-2 py-2">Status</th><th class="px-2 py-2">Last sign-in</th><th></th>
+                    <th class="py-2 pr-2">Name</th><th class="px-2 py-2">Role</th><th class="hidden px-2 py-2 md:table-cell">File number</th><th class="px-2 py-2">Status</th><th class="hidden px-2 py-2 md:table-cell">Last sign-in</th><th></th>
                 </tr>
             </thead>
             <tbody>
@@ -56,15 +52,15 @@
                 <tr class="border-b border-slate-200 dark:border-slate-700">
                     <td class="py-2.5 pr-2"><div class="font-semibold">{{ $u->name }}@if ($u->id === auth()->id()) <span class="text-xs font-normal {{ $muted }}">(you)</span>@endif</div><div class="text-xs {{ $muted }}">{{ $u->email }}</div></td>
                     <td class="px-2 py-2.5">
-                        @if ($role)<span class="inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold {{ $roleStyles[$u->role] ?? '' }}">{{ $role->label() }}</span>
+                        @if ($role)<span class="inline-block whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold {{ $roleStyles[$u->role] ?? '' }}">{{ $role->label() }}</span>
                         @else<span class="text-xs text-red-600">No role</span>@endif
                     </td>
-                    <td class="px-2 py-2.5 font-mono text-xs">{{ $u->file_number ?? '–' }}</td>
+                    <td class="hidden px-2 py-2.5 font-mono md:table-cell text-xs">{{ $u->file_number ?? '–' }}</td>
                     <td class="px-2 py-2.5">
                         @if ($u->is_active)<span class="text-green-700 dark:text-green-400">Active</span>@else<span class="text-slate-500">Inactive</span>@endif
                         @if ($u->must_change_password)<div class="text-xs text-amber-700 dark:text-amber-400">Must set a new password</div>@endif
                     </td>
-                    <td class="px-2 py-2.5 text-xs {{ $muted }}">{{ $u->last_login_at ? \Illuminate\Support\Carbon::parse($u->last_login_at)->diffForHumans() : 'Never' }}</td>
+                    <td class="hidden px-2 py-2.5 text-xs md:table-cell {{ $muted }}">{{ $u->last_login_at ? \Illuminate\Support\Carbon::parse($u->last_login_at)->diffForHumans() : 'Never' }}</td>
                     <td class="py-2.5 pl-2 text-right"><a href="{{ route('admin.staff.edit', $u) }}" class="{{ $mini }}">Manage</a></td>
                 </tr>
             @endforeach

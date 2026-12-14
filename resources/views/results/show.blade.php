@@ -46,7 +46,7 @@
     <x-stat label="Highest score" :value="$stats['highest'] !== null ? $num($stats['highest']).'%' : '–'" />
 </div>
 
-<div class="mb-5 grid items-start gap-5 lg:grid-cols-3">
+<div class="mb-5 grid grid-cols-1 items-start gap-5 lg:grid-cols-3">
     <section class="{{ $card }} lg:col-span-2">
         <h2 class="mb-3 text-lg font-bold">Release</h2>
         @if ($exam->results_released_at)
@@ -156,9 +156,9 @@
         <a href="{{ route('results.exams.show', array_merge(request()->except('outcome'), ['exam' => $exam, 'outcome' => $key])) }}"
            class="pill {{ $outcome === $key ? 'pill-on' : '' }}">{{ $label }}</a>
     @endforeach
-    <form method="GET" action="{{ route('results.exams.show', $exam) }}" class="ml-auto flex gap-2">
+    <form method="GET" action="{{ route('results.exams.show', $exam) }}" class="flex w-full gap-2 sm:ml-auto sm:w-auto">
         <input type="hidden" name="outcome" value="{{ $outcome }}">
-        <input type="search" name="q" value="{{ request('q') }}" placeholder="Search name or number" class="{{ $input }}">
+        <input type="search" name="q" value="{{ request('q') }}" placeholder="Search name or number" class="{{ $input }} min-w-0 flex-1">
         <button class="{{ $btn }} py-2">Find</button>
     </form>
 </div>
@@ -171,8 +171,8 @@
             <table class="ledger w-full text-left text-sm">
                 <thead>
                     <tr class="border-b border-slate-200 text-xs font-semibold text-slate-500 dark:border-slate-700 dark:text-slate-400">
-                        <th class="py-2 pr-2">Rank</th><th class="px-2 py-2">Candidate</th><th class="px-2 py-2">Sitting</th>
-                        @foreach ($exam->sections as $s)<th class="px-2 py-2 text-right">{{ $s->title }}</th>@endforeach
+                        <th class="py-2 pr-2">Rank</th><th class="px-2 py-2">Candidate</th><th class="hidden px-2 py-2 md:table-cell">Sitting</th>
+                        @foreach ($exam->sections as $s)<th class="hidden px-2 py-2 text-right md:table-cell">{{ $s->title }}</th>@endforeach
                         <th class="px-2 py-2 text-right">Total</th><th class="px-2 py-2 text-right">%</th><th class="px-2 py-2">Result</th><th class="px-2 py-2 text-right" title="Times the candidate left the exam tab">Flags</th>@if ($canManage)<th></th>@endif
                     </tr>
                 </thead>
@@ -182,10 +182,10 @@
                     <tr class="border-b border-slate-200 dark:border-slate-700">
                         <td class="font-display py-2.5 pr-2 text-xl font-bold tabular-nums">{{ $row['rank'] }}</td>
                         <td class="px-2 py-2.5"><div class="font-semibold">{{ $row['name'] }}</div><div class="font-mono text-xs {{ $muted }}">{{ $row['number'] }}</div></td>
-                        <td class="px-2 py-2.5">{{ $row['sitting'] ?? '–' }}</td>
+                        <td class="hidden px-2 py-2.5 md:table-cell">{{ $row['sitting'] ?? '–' }}</td>
                         @foreach ($exam->sections as $s)
                             @php $sr = $r->sections->firstWhere('exam_section_id', $s->id); @endphp
-                            <td class="px-2 py-2.5 text-right tabular-nums">{{ $num($sr?->marks ?? 0) }}<span class="text-xs {{ $muted }}">/{{ $num($sr?->max_marks ?? 0) }}</span></td>
+                            <td class="hidden px-2 py-2.5 text-right tabular-nums md:table-cell">{{ $num($sr?->marks ?? 0) }}<span class="text-xs {{ $muted }}">/{{ $num($sr?->max_marks ?? 0) }}</span></td>
                         @endforeach
                         <td class="px-2 py-2.5 text-right font-bold tabular-nums">{{ $num($r->total_marks) }}<span class="text-xs font-normal {{ $muted }}">/{{ $num($r->max_marks) }}</span>
                             @if ($r->penaltyApplied() > 0)<div class="text-xs font-semibold text-amber-700 dark:text-amber-400" title="Score from the answers {{ $num($r->rawMarks()) }}, less a tab-away penalty">{{ $num($r->rawMarks()) }} −{{ $num($r->penaltyApplied()) }} tab</div>@endif

@@ -8,10 +8,9 @@
 @endphp
 
 @section('content')
-<h1 class="text-2xl font-bold">Topics</h1>
-<p class="mb-5 text-sm text-slate-500 dark:text-slate-400">Questions are filed under topics. A shared topic (such as General Knowledge or Civil Service Rules) can be used by every category. A category topic belongs to one cadre or discipline.</p>
+<x-page-head title="Topics" subtitle="Questions are filed under topics. A shared topic (such as General Knowledge or Civil Service Rules) can be used by every category. A category topic belongs to one cadre or discipline." />
 
-<div class="grid items-start gap-5 lg:grid-cols-3">
+<div class="grid grid-cols-1 items-start gap-5 lg:grid-cols-3">
     <section class="{{ $card }} lg:col-span-2">
         @if ($topics->isEmpty())
             <p class="text-sm text-slate-500 dark:text-slate-400">No topics yet. Add the first one on the right.</p>

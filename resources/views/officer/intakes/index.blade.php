@@ -8,10 +8,9 @@
 @endphp
 
 @section('content')
-<h1 class="text-2xl font-bold">Intern registration windows</h1>
-<p class="mb-5 text-sm text-slate-500 dark:text-slate-400">Applicants can only register and edit their applications while a window is open. The year must match the cycle year of the intern exams.</p>
+<x-page-head title="Intern registration windows" subtitle="Applicants can only register and edit their applications while a window is open. The year must match the cycle year of the intern exams." />
 
-<div class="grid items-start gap-5 lg:grid-cols-3">
+<div class="grid grid-cols-1 items-start gap-5 lg:grid-cols-3">
     <section class="{{ $card }} lg:col-span-2">
         @if ($intakes->isEmpty())
             <p class="text-sm text-slate-500 dark:text-slate-400">No registration windows yet. Add the first one on the right.</p>

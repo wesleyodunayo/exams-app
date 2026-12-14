@@ -56,10 +56,10 @@
     @csrf
     @if ($mode === 'edit') @method('PUT') @endif
 
-    <div class="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_24rem]">
+    <div class="grid grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,1fr)_24rem]">
         <div class="space-y-6">
             <x-form-section title="The question">
-                <div class="grid gap-4 sm:grid-cols-2">
+                <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <div>
                         <label for="topic_id" class="{{ $label }}">Topic</label>
                         <select id="topic_id" name="topic_id" required class="{{ $input }}">
@@ -108,7 +108,7 @@
             </x-form-section>
 
             <x-form-section title="More">
-                <div class="grid gap-4 sm:grid-cols-2">
+                <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <div class="sm:col-span-2">
                         <label for="explanation" class="{{ $label }}">Explanation (optional)</label>
                         <textarea id="explanation" name="explanation" rows="2" maxlength="5000" class="{{ $input }}">{{ old('explanation', $question->explanation) }}</textarea>

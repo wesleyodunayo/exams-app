@@ -24,7 +24,7 @@
     <div class="mb-5 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-100">{{ $st['note'] }}</div>
 @endif
 
-<div class="grid items-start gap-5 lg:grid-cols-2">
+<div class="grid grid-cols-1 items-start gap-5 lg:grid-cols-2">
     {{-- Chosen --}}
     <section class="{{ $card }}">
         <div class="mb-3 flex items-baseline justify-between gap-3">
@@ -70,7 +70,7 @@
         <section class="{{ $card }}">
             <h2 class="mb-3 text-lg font-semibold">Add from the question bank</h2>
 
-            <form method="GET" action="{{ route('officer.exams.sections.questions.edit', [$exam, $section]) }}" class="mb-3 grid gap-2 sm:grid-cols-3">
+            <form method="GET" action="{{ route('officer.exams.sections.questions.edit', [$exam, $section]) }}" class="mb-3 grid grid-cols-1 gap-2 sm:grid-cols-3">
                 <input type="search" name="q" value="{{ request('q') }}" placeholder="Search" class="{{ $input }}">
                 <select name="topic" class="{{ $input }}">
                     <option value="">All topics</option>

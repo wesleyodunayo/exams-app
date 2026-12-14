@@ -39,7 +39,7 @@
     <div class="mb-6 rounded-lg border border-amber-300 bg-amber-50 px-4 py-2.5 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-100">Papers can be generated once the exam is approved.</div>
 @endif
 
-<div class="grid items-start gap-5 lg:grid-cols-3">
+<div class="grid grid-cols-1 items-start gap-5 lg:grid-cols-3">
     <section class="{{ $card }} !p-0 lg:col-span-2">
         @if ($sittings->isEmpty())
             <p class="p-5 text-sm {{ $muted }}">No sittings yet. Add the first one on the right.</p>

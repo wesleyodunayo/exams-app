@@ -1,7 +1,7 @@
 @extends('layouts.app')
 
 @section('body')
-<div class="grid min-h-screen lg:grid-cols-[5fr_6fr]">
+<div class="grid grid-cols-1 min-h-screen lg:grid-cols-[5fr_6fr]">
     <aside class="omr-field relative hidden flex-col justify-between overflow-hidden p-10 text-white lg:sticky lg:top-0 lg:flex lg:h-screen" aria-hidden="false">
         <x-brand :dark="true" />
 

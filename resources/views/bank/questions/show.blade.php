@@ -50,7 +50,7 @@
     <div class="mb-5 rounded-lg border border-slate-300 bg-slate-50 px-4 py-3 text-sm dark:border-slate-600 dark:bg-slate-800">You wrote this question, so someone else needs to review it.</div>
 @endif
 
-<div class="grid items-start gap-5 lg:grid-cols-3">
+<div class="grid grid-cols-1 items-start gap-5 lg:grid-cols-3">
     <div class="space-y-5 lg:col-span-2">
         <section class="{{ $card }}">
             <p class="font-display whitespace-pre-line text-2xl font-semibold leading-snug">{{ $question->stem }}</p>

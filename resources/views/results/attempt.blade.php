@@ -10,11 +10,11 @@
 @endphp
 
 @section('content')
-<a href="{{ route('results.exams.show', $exam) }}" class="text-sm font-semibold text-blue-700 hover:underline dark:text-blue-400">← {{ $exam->title }}</a>
+<a href="{{ route('results.exams.show', $exam) }}" class="inline-flex items-center gap-1 text-sm font-semibold text-blue-700 hover:underline dark:text-blue-300"><svg viewBox="0 0 24 24" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>{{ $exam->title }}</a>
 
 <div class="mb-5 mt-3 flex flex-wrap items-start justify-between gap-3">
     <div>
-        <h1 class="text-2xl font-bold">{{ $candidate?->full_name ?? 'Candidate' }}</h1>
+        <h1 class="page-title">{{ $candidate?->full_name ?? 'Candidate' }}</h1>
         <p class="font-mono text-sm {{ $muted }}">{{ $candidate?->file_number ?? $candidate?->application_number }} · started {{ $attempt->started_at->format('j M, g:i A') }}@if ($attempt->submitted_at), submitted {{ $attempt->submitted_at->format('g:i A') }} ({{ str_replace('_', ' ', $attempt->submit_reason) }})@endif</p>
     </div>
     <div class="flex flex-col items-end gap-2">
@@ -35,7 +35,7 @@
     </div>
 </div>
 
-<div class="grid items-start gap-5 lg:grid-cols-3">
+<div class="grid grid-cols-1 items-start gap-5 lg:grid-cols-3">
     <div class="space-y-5 lg:col-span-2">
         @if ($result)
             <section class="{{ $card }}">
@@ -76,7 +76,7 @@
                             </div>
                         </div>
                         <div class="mt-1 text-xs {{ $muted }}">{{ $aq->section?->title }}</div>
-                        <div class="mt-2 grid gap-1 text-sm sm:grid-cols-2">
+                        <div class="mt-2 grid grid-cols-1 gap-1 text-sm sm:grid-cols-2">
                             <div><span class="text-xs {{ $muted }}">Chose:</span> {{ $picked->isEmpty() ? '—' : $picked->implode('; ') }}</div>
                             <div><span class="text-xs {{ $muted }}">Correct:</span> {{ $right->implode('; ') }} @if ($fixed)<span class="chip chip-warn ml-1">key corrected</span>@endif</div>
                         </div>

@@ -8,10 +8,9 @@
 @endphp
 
 @section('content')
-<h1 class="text-2xl font-bold">Exam categories</h1>
-<p class="mb-5 text-sm text-slate-500 dark:text-slate-400">A category is a staff cadre and level (for example Nursing Officer I) or an intern discipline. Every exam belongs to one category.</p>
+<x-page-head title="Exam categories" subtitle="A category is a staff cadre and level (for example Nursing Officer I) or an intern discipline. Every exam belongs to one category." />
 
-<div class="grid items-start gap-5 lg:grid-cols-3">
+<div class="grid grid-cols-1 items-start gap-5 lg:grid-cols-3">
     <section class="{{ $card }} lg:col-span-2">
         @if ($categories->isEmpty())
             <p class="text-sm text-slate-500 dark:text-slate-400">No categories yet. Add the first one on the right.</p>

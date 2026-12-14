@@ -18,7 +18,7 @@
     </x-slot:actions>
 </x-page-head>
 
-<div class="grid items-start gap-5 lg:grid-cols-3">
+<div class="grid grid-cols-1 items-start gap-5 lg:grid-cols-3">
     <div class="space-y-5 lg:col-span-2">
         <section class="panel">
             <h2 class="font-display text-xl font-bold">The request</h2>

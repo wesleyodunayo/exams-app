@@ -139,7 +139,7 @@
     @continue(empty($areas))
     <section class="mb-6">
         <h2 class="mb-3 text-sm font-semibold uppercase tracking-wide {{ $heading === 'Coming soon' ? 'text-slate-400 dark:text-slate-500' : 'text-slate-500 dark:text-slate-400' }}">{{ $heading }}</h2>
-        <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
             @foreach ($areas as [$title, $text, $route])
                 @if ($route)
                     <a href="{{ route($route) }}" class="panel group flex items-start gap-3.5 !p-4 transition-colors hover:border-blue-600 dark:hover:border-blue-400">

@@ -22,7 +22,7 @@
 @section('content')
 <x-page-head :title="$mode === 'create' ? 'New account' : $staff->name" :subtitle="$mode === 'create' ? 'The person gets a temporary password and chooses their own at first sign-in.' : null" :back="route('admin.staff.index')" back-label="Staff accounts" />
 
-<div class="grid items-start gap-5 lg:grid-cols-3">
+<div class="grid grid-cols-1 items-start gap-5 lg:grid-cols-3">
     <section class="{{ $card }} lg:col-span-2">
         @if ($errors->any())
             <div class="mb-3 rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-700 dark:border-red-800 dark:bg-red-950 dark:text-red-300" role="alert">

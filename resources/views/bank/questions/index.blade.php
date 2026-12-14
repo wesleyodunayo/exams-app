@@ -39,7 +39,7 @@
     <a href="{{ route('bank.questions.index', ['status' => 'approved', 'overdue' => 1]) }}" class="pill !border-amber-400 !text-amber-800 dark:!text-amber-300">Review overdue</a>
 </div>
 
-<form method="GET" action="{{ route('bank.questions.index') }}" class="mb-4 grid gap-2 sm:grid-cols-6">
+<form method="GET" action="{{ route('bank.questions.index') }}" class="mb-4 grid grid-cols-1 gap-2 sm:grid-cols-6">
     <input type="hidden" name="status" value="{{ $status }}">
     <input type="search" name="q" value="{{ request('q') }}" placeholder="Search the question text" class="{{ $input }} sm:col-span-2">
     <select name="topic" class="{{ $input }} sm:col-span-2">
@@ -80,8 +80,8 @@
             <table class="ledger w-full text-left text-sm">
                 <thead>
                     <tr class="border-b border-slate-200 text-xs font-semibold text-slate-500 dark:border-slate-700 dark:text-slate-400">
-                        <th class="w-6 py-2"></th><th class="py-2 pr-2">Question</th><th class="px-2 py-2">Topic</th><th class="px-2 py-2">Type</th>
-                        <th class="px-2 py-2">Status</th><th class="px-2 py-2 text-right">Ver.</th><th class="px-2 py-2">Author</th><th class="px-2 py-2">Updated</th>
+                        <th class="w-6 py-2"></th><th class="py-2 pr-2">Question</th><th class="hidden px-2 py-2 md:table-cell">Topic</th><th class="hidden px-2 py-2 md:table-cell">Type</th>
+                        <th class="hidden px-2 py-2 md:table-cell">Status</th><th class="hidden px-2 py-2 text-right lg:table-cell">Ver.</th><th class="hidden px-2 py-2 lg:table-cell">Author</th><th class="hidden px-2 py-2 lg:table-cell">Updated</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -91,13 +91,17 @@
                         <td class="py-2.5 pr-2">
                             <a href="{{ route('bank.questions.show', $q) }}" class="text-base font-semibold text-slate-900 hover:text-blue-700 hover:underline dark:text-slate-100 dark:hover:text-blue-300">{{ \Illuminate\Support\Str::limit($q->stem, 110) }}</a>
                             @if ($q->isReviewOverdue())<span class="chip chip-warn ml-1">Review due</span>@endif
+                            <div class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500 md:hidden dark:text-slate-400">
+                                @include('bank.partials.status-badge', ['status' => $q->status])
+                                <span>{{ $q->topic->name }} · {{ \App\Models\Question::TYPES[$q->type] ?? $q->type }}</span>
+                            </div>
                         </td>
-                        <td class="px-2 py-2.5">{{ $q->topic->name }}<div class="text-xs text-slate-500">{{ $q->category?->name ?? 'Shared' }}</div></td>
-                        <td class="px-2 py-2.5">{{ \App\Models\Question::TYPES[$q->type] ?? $q->type }}</td>
-                        <td class="px-2 py-2.5">@include('bank.partials.status-badge', ['status' => $q->status])</td>
-                        <td class="px-2 py-2.5 text-right tabular-nums">{{ $q->version }}</td>
-                        <td class="px-2 py-2.5">{{ $q->creator?->name ?? '–' }}</td>
-                        <td class="px-2 py-2.5 text-slate-500">{{ $q->updated_at->diffForHumans() }}</td>
+                        <td class="hidden px-2 py-2.5 md:table-cell">{{ $q->topic->name }}<div class="text-xs text-slate-500">{{ $q->category?->name ?? 'Shared' }}</div></td>
+                        <td class="hidden whitespace-nowrap px-2 py-2.5 md:table-cell">{{ \App\Models\Question::TYPES[$q->type] ?? $q->type }}</td>
+                        <td class="hidden px-2 py-2.5 md:table-cell">@include('bank.partials.status-badge', ['status' => $q->status])</td>
+                        <td class="hidden px-2 py-2.5 text-right tabular-nums lg:table-cell">{{ $q->version }}</td>
+                        <td class="hidden whitespace-nowrap px-2 py-2.5 lg:table-cell">{{ $q->creator?->name ?? '–' }}</td>
+                        <td class="hidden whitespace-nowrap px-2 py-2.5 text-slate-500 lg:table-cell">{{ $q->updated_at->diffForHumans() }}</td>
                     </tr>
                 @endforeach
                 </tbody>

@@ -18,7 +18,7 @@
             <x-form-section :title="$group['title']" :hint="$group['text']">
                 <div class="-my-2 divide-y divide-slate-200 dark:divide-slate-700">
                     @foreach ($group['items'] as $item)
-                        <div class="grid gap-x-6 gap-y-2 py-4 sm:grid-cols-[1fr_11rem]">
+                        <div class="grid grid-cols-1 gap-x-6 gap-y-2 py-4 sm:grid-cols-[1fr_11rem]">
                             <div>
                                 <label for="{{ $item['field'] }}" class="font-semibold">{{ $item['label'] }}</label>
                                 @if ($item['help'])<p class="text-sm {{ $muted }}">{{ $item['help'] }}</p>@endif

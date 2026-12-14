@@ -38,7 +38,7 @@
         @csrf
         @method('PUT')
 
-        <div class="grid gap-x-4 sm:grid-cols-2">
+        <div class="grid grid-cols-1 gap-x-4 sm:grid-cols-2">
             <div>
                 <label for="surname" class="{{ $label }}">Surname</label>
                 <input id="surname" name="surname" value="{{ old('surname', $applicant->surname) }}" required maxlength="255" class="{{ $input }}">
@@ -129,7 +129,7 @@
 
 <template id="doc-row">
     <div class="doc-row rounded-lg border border-slate-200 p-3 dark:border-slate-700">
-        <div class="grid gap-3 sm:grid-cols-2">
+        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
                 <label class="mb-1 block text-sm font-semibold">Document name <span class="font-normal text-slate-500">(optional)</span></label>
                 <input type="text" name="documents[__i__][label]" maxlength="100" placeholder="For example: Degree certificate" class="field !mt-0">

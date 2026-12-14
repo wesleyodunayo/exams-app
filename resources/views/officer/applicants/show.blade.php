@@ -9,18 +9,16 @@
 @endphp
 
 @section('content')
-<a href="{{ route('officer.applicants.index') }}" class="{{ $link }} text-sm">← All applicants</a>
-<h1 class="mt-1 text-2xl font-bold">{{ $applicant->surname }}, {{ $applicant->first_name }} {{ $applicant->other_names }}</h1>
-<p class="mb-5 text-sm text-slate-500 dark:text-slate-400"><span class="font-mono">{{ $applicant->application_number }}</span> · {{ $applicant->statusLabel() }} · {{ $applicant->intake?->name }}</p>
+<x-page-head :back="route('officer.applicants.index')" back-label="All applicants" :title="$applicant->surname.', '.$applicant->first_name.' '.$applicant->other_names" :subtitle="$applicant->application_number.' · '.$applicant->statusLabel().' · '.$applicant->intake?->name" />
 
 @if ($errors->any())
     <div class="mb-5 rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-800 dark:bg-red-950 dark:text-red-300" role="alert">{{ $errors->first() }}</div>
 @endif
 
-<div class="grid items-start gap-5 lg:grid-cols-3">
+<div class="grid grid-cols-1 items-start gap-5 lg:grid-cols-3">
     <section class="{{ $card }} lg:col-span-2">
         <h2 class="mb-3 text-lg font-semibold">Details</h2>
-        <dl class="grid gap-3 text-sm sm:grid-cols-2">
+        <dl class="grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">
             <div><dt class="text-slate-500">Discipline</dt><dd class="font-semibold">{{ $applicant->category?->name ?? 'Not chosen' }}</dd></div>
             <div><dt class="text-slate-500">Email</dt><dd class="font-semibold">{{ $applicant->email }} @if ($applicant->hasVerifiedEmail())<span class="font-normal text-green-700 dark:text-green-400">(verified)</span>@endif</dd></div>
             <div><dt class="text-slate-500">Phone</dt><dd class="font-semibold">{{ $applicant->phone }} <span class="font-normal text-slate-500">(not verified)</span></dd></div>
@@ -57,7 +55,7 @@
             </div>
         @endif
 
-        <div class="mt-5 grid gap-5 sm:grid-cols-2">
+        <div class="mt-5 grid grid-cols-1 gap-5 sm:grid-cols-2">
             <div>
                 <h3 class="mb-2 text-sm font-semibold">Passport photograph</h3>
                 @if ($applicant->passport_path && in_array('Passport photograph', $missing, true))

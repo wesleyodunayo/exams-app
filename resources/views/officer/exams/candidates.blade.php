@@ -61,7 +61,7 @@
 </div>
 <p class="mb-6 text-sm {{ $muted }}">Exam day: <b>{{ $onDay }}</b> checked in or writing · <b>{{ $finished }}</b> finished · <b>{{ $absent }}</b> absent.</p>
 
-<div class="mb-5 grid items-start gap-5 lg:grid-cols-3">
+<div class="mb-5 grid grid-cols-1 items-start gap-5 lg:grid-cols-3">
     {{-- Eligible lists --}}
     <section class="{{ $card }}">
         <h2 class="mb-2 flex items-center gap-2.5 text-lg font-bold"><span class="font-display grid h-7 w-7 place-items-center rounded-full border-2 border-slate-300 text-sm dark:border-slate-500" aria-hidden="true">1</span>Eligible list</h2>
@@ -183,7 +183,7 @@
     @endforeach
 </div>
 
-<form method="GET" action="{{ route('officer.exams.candidates.index', $exam) }}" class="mb-3 grid gap-2 sm:grid-cols-4">
+<form method="GET" action="{{ route('officer.exams.candidates.index', $exam) }}" class="mb-3 grid grid-cols-1 gap-2 sm:grid-cols-4">
     <input type="hidden" name="status" value="{{ $status }}">
     <input type="search" name="q" value="{{ request('q') }}" placeholder="Search file number or name" class="{{ $input }} sm:col-span-2">
     <select name="sitting" class="{{ $input }}">

@@ -59,7 +59,7 @@
     </div>
 @endif
 
-<div class="grid items-start gap-5 lg:grid-cols-3">
+<div class="grid grid-cols-1 items-start gap-5 lg:grid-cols-3">
     <div class="space-y-5 lg:col-span-2">
         <section class="{{ $card }} !p-0">
             <h2 class="px-5 pb-3 pt-5 text-lg font-bold">The paper</h2>

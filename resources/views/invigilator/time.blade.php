@@ -15,7 +15,7 @@
 
 @if ($errors->any())<div class="alert-error !mt-0 mb-5" role="alert">{{ $errors->first() }}</div>@endif
 
-<div class="grid items-start gap-5 lg:grid-cols-5">
+<div class="grid grid-cols-1 items-start gap-5 lg:grid-cols-5">
     <section class="panel lg:col-span-3">
         <h2 class="font-display text-xl font-bold">What the system found</h2>
 

@@ -22,7 +22,7 @@
     <div class="mb-5 rounded-lg border border-blue-300 bg-blue-50 px-4 py-3 text-sm text-blue-900 dark:border-blue-700 dark:bg-blue-950 dark:text-blue-100" role="status">{{ session('notice') }}</div>
 @endif
 
-<div class="grid items-start gap-5 lg:grid-cols-3">
+<div class="grid grid-cols-1 items-start gap-5 lg:grid-cols-3">
     <div class="space-y-5 lg:col-span-2">
 
         <section class="{{ $card }}">
