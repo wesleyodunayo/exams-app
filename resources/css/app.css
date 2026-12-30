@@ -249,6 +249,101 @@
         @apply rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm shadow-sm placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-3 focus:ring-blue-600/20 dark:border-slate-600 dark:bg-slate-900;
     }
 
+    /*
+     * Select fields: our own arrow, and in browsers that allow it (Chrome and Edge) our own open list.
+     * It stays a real select, so the keyboard, phones and forms work as usual; elsewhere the browser
+     * draws the open list.
+     */
+    select {
+        @apply cursor-pointer appearance-none pr-9 disabled:cursor-not-allowed;
+        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2366786f' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+        background-position: right 0.7rem center;
+        background-repeat: no-repeat;
+        background-size: 1rem;
+    }
+
+    select:not(:disabled):hover {
+        @apply border-slate-400 dark:border-slate-500;
+    }
+
+    .dark select {
+        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23b9c5bf' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    }
+
+    @supports (appearance: base-select) {
+        select,
+        select::picker(select) {
+            appearance: base-select;
+        }
+
+        select {
+            min-width: 8.5rem;
+            text-align: left;
+            white-space: normal; /* long text wraps instead of running under the arrow */
+        }
+
+        select:open {
+            @apply border-blue-600 ring-3 ring-blue-600/20;
+        }
+
+        select::picker-icon {
+            display: none;
+        }
+
+        select::picker(select) {
+            @apply mt-1.5 mb-1.5 rounded-xl border border-slate-200 bg-white p-1.5 text-sm text-slate-800 shadow-lg;
+            min-width: anchor-size(width);
+            max-width: min(34rem, calc(100vw - 2rem));
+            max-height: 20rem;
+            scrollbar-width: thin;
+        }
+
+        /* Not dark:, which cannot follow a pseudo-element */
+        .dark select::picker(select) {
+            @apply border-slate-600 bg-slate-800 text-slate-100;
+        }
+
+        select option {
+            @apply flex min-h-0 cursor-pointer items-start justify-between gap-3 rounded-lg px-3 py-2 font-normal;
+            white-space: normal;
+        }
+
+        select option:not(:disabled):is(:hover, :focus-visible) {
+            @apply bg-slate-100 outline-none dark:bg-slate-700;
+        }
+
+        select option:checked {
+            @apply bg-blue-50 font-semibold text-blue-800 dark:bg-blue-900/60 dark:text-blue-100;
+        }
+
+        select option:checked:is(:hover, :focus-visible) {
+            @apply bg-blue-100 dark:bg-blue-900;
+        }
+
+        select option:disabled {
+            @apply cursor-not-allowed opacity-50;
+        }
+
+        select option::checkmark {
+            order: 1;
+            content: '';
+            flex: none;
+            width: 1rem;
+            height: 1rem;
+            margin-top: 0.15em;
+            background: currentColor;
+            mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 13 4 4L19 7'/%3E%3C/svg%3E") center / contain no-repeat;
+        }
+
+        select optgroup {
+            @apply px-1.5 pt-2 pb-1 text-xs font-semibold text-slate-500 dark:text-slate-400;
+        }
+
+        select optgroup option {
+            @apply -mx-1.5 text-sm text-slate-800 dark:text-slate-100;
+        }
+    }
+
     .btn-neutral {
         @apply border border-slate-300 bg-slate-100 text-slate-700 hover:bg-slate-200 dark:border-slate-600 dark:bg-slate-700 dark:text-slate-100 dark:hover:bg-slate-600;
     }
