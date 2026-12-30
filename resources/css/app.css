@@ -520,7 +520,7 @@
 
     /* Sticky save bar at the foot of long forms */
     .formbar {
-        @apply sticky bottom-0 z-10 mx-[-1.25rem] mt-6 border-t border-slate-200 bg-white/90 px-5 py-3.5 backdrop-blur-md dark:border-slate-700 dark:bg-slate-900/90 lg:mx-[-2.5rem] lg:px-10;
+        @apply sticky bottom-0 z-10 -mx-4 mt-6 border-t border-slate-200 bg-white/90 px-4 py-3.5 backdrop-blur-md dark:border-slate-700 dark:bg-slate-900/90 sm:-mx-6 sm:px-6 lg:-mx-10 lg:px-10;
     }
 
     /* Page heading block used at the top of staff pages */
