@@ -20,7 +20,7 @@
         <h2 class="mb-3 text-lg font-semibold">Details</h2>
         <dl class="grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">
             <div><dt class="text-slate-500">Discipline</dt><dd class="font-semibold">{{ $applicant->category?->name ?? 'Not chosen' }}</dd></div>
-            <div><dt class="text-slate-500">Email</dt><dd class="font-semibold">{{ $applicant->email }} @if ($applicant->hasVerifiedEmail())<span class="font-normal text-green-700 dark:text-green-400">(verified)</span>@endif</dd></div>
+            <div><dt class="text-slate-500">Email</dt><dd class="font-semibold">{{ $applicant->email }} @if ($applicant->hasVerifiedEmail())<span class="font-normal text-emerald-700 dark:text-emerald-400">(verified)</span>@endif</dd></div>
             <div><dt class="text-slate-500">Phone</dt><dd class="font-semibold">{{ $applicant->phone }} <span class="font-normal text-slate-500">(not verified)</span></dd></div>
             <div><dt class="text-slate-500">Professional registration no.</dt><dd class="font-semibold">{{ $applicant->professional_reg_no ?? '—' }}</dd></div>
             <div><dt class="text-slate-500">Submitted</dt><dd class="font-semibold">{{ $applicant->submitted_at?->format('j M Y, g:i A') ?? '—' }}</dd></div>
@@ -122,7 +122,7 @@
             <p class="text-sm">Approved. Documents verified {{ $applicant->documents_verified_at?->format('j M Y') }}.</p>
             @if ($registration)
                 <p class="mt-2 text-sm">On the list for <b>{{ $registration->exam->title }}</b>@if ($registration->examSession), sitting <b>{{ $registration->examSession->name }}</b>@else, not yet assigned to a sitting @endif.</p>
-                <a href="{{ route('officer.exams.candidates.index', $registration->exam) }}" class="{{ $link }} mt-2 inline-block text-sm">Open the candidate list</a>
+                <a href="{{ route('officer.exams.candidates.index', $registration->exam) }}" class="{{ $link }} mt-2 inline-block text-sm">Open the {{ \App\Support\OrgType::person() }} list</a>
             @endif
         @else
             <p class="text-sm text-slate-600 dark:text-slate-300">Nothing to review. The status is “{{ $applicant->statusLabel() }}”.</p>

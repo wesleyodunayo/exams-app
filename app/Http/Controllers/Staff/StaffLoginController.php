@@ -82,6 +82,8 @@ class StaffLoginController extends Controller
             'last_login_at' => now(),
         ])->save();
 
+        $request->session()->put('just_signed_in', true); // the next staff page lists what is waiting for them
+
         return redirect()->intended(route('staff.dashboard'));
     }
 

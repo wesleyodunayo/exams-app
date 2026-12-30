@@ -9,6 +9,7 @@ declare(strict_types=1);
  */
 return [
     'groups' => [
+        'features' => ['title' => 'Features', 'text' => 'Parts of the system your organisation can switch on or off.'],
         'exam_day' => ['title' => 'Exam day', 'text' => 'Check-in, PINs and the exam clock.'],
         'results' => ['title' => 'Candidates checking their results', 'text' => 'How long they can read, and how hard it is to guess a PIN.'],
         'interns' => ['title' => 'Intern applications', 'text' => 'Email verification and passwords for applicants.'],
@@ -17,6 +18,24 @@ return [
     ],
 
     'items' => [
+        // ---- Features
+        'features.applicant_portal' => [
+            'group' => 'features', 'label' => 'Applicants register online for exams', 'unit' => '(0 = off, 1 = on)', 'default' => 1, 'min' => 0, 'max' => 1,
+            'help' => 'Applicants sign up, upload their documents and get an application number, and exam officers approve them. Off: candidates come only from imported lists.',
+        ],
+        'features.list_approval' => [
+            'group' => 'features', 'label' => 'A second exam officer approves each imported candidate list', 'unit' => '(0 = off, 1 = on)', 'default' => 1, 'min' => 0, 'max' => 1,
+            'help' => 'Off: a list is approved and locked as soon as it is imported.',
+        ],
+        'features.network_restriction' => [
+            'group' => 'features', 'label' => 'Exams can be kept to the exam centre\'s network', 'unit' => '(0 = off, 1 = on)', 'default' => 0, 'min' => 0, 'max' => 1,
+            'help' => 'On: exam officers can list the centre\'s network addresses for an exam or a sitting, and candidates can only sign in and answer from there. Off: candidates can sit from anywhere their PIN works.',
+        ],
+        'features.committee' => [
+            'group' => 'features', 'label' => 'Committee role', 'unit' => '(0 = off, 1 = on)', 'default' => 1, 'min' => 0, 'max' => 1,
+            'help' => 'Committee members can read results, remarks and the audit log, and change nothing. Off: committee accounts cannot open any of these.',
+        ],
+
         // ---- Exam day
         'checkin.opens_hours_before' => [
             'group' => 'exam_day', 'label' => 'Check-in opens before a sitting starts', 'unit' => 'hours', 'default' => 2, 'min' => 0, 'max' => 24,

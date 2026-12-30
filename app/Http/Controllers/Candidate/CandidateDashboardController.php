@@ -29,7 +29,7 @@ class CandidateDashboardController extends Controller
         $totals = [
             'questions' => (int) $sections->sum('question_count'),
             'marks' => (float) $sections->sum(fn ($s) => $s->question_count * $s->marks_per_question),
-            'seconds' => (int) round($sections->sum(fn ($s) => $s->question_count * $s->seconds_per_question) * $multiplier),
+            'seconds' => (int) round($exam->totalSeconds() * $multiplier),
         ];
 
         return view('candidate.dashboard', [

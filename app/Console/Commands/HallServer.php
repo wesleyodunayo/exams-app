@@ -14,12 +14,19 @@ use Throwable;
 /**
  * Turns a Windows computer with Laravel Herd into the exam server for the lab: nginx answers the lab
  * computers on the local network and hands PHP to several php-cgi workers, so a whole hall can sit an
- * exam at once without the internet. It runs until Ctrl+C, restarting any worker that stops.
+ * exam at once without the internet. It runs until Ctrl+C, or until the ExamSphere Exam Hall window asks it
+ * to stop, restarting any worker that stops.
  */
 class HallServer extends Command
 {
     /** nginx as installed by Laravel Herd on Windows. */
     public const HERD_NGINX = 'C:\\Program Files\\Herd\\resources\\app.asar.unpacked\\resources\\bin\\nginx\\nginx.exe';
+
+    /** In storage while the server runs: the port it answers on. */
+    public const RUNNING_FILE = 'app/private/hall-server/running.json';
+
+    /** Made in storage by the ExamSphere Exam Hall window to stop the server, as it has no Ctrl+C to press. */
+    public const STOP_FILE = 'app/private/hall-server/stop';
 
     /** Workers listen on 127.0.0.1 from this port upwards. */
     public const FIRST_WORKER_PORT = 9101;
@@ -28,10 +35,12 @@ class HallServer extends Command
      * Added to each worker's environment: php-cgi otherwise quits after 500 requests; the hall
      * serves plain http://, so links must not be forced to https:// as they are online; and each
      * long-lived worker keeps its PostgreSQL connection open instead of opening one per request.
+     * nginx hands over each lab computer's own address, so no forwarded address is believed: a
+     * candidate cannot claim to be on the exam centre's network.
      *
      * @var array<string, string>
      */
-    public const WORKER_ENV = ['PHP_FCGI_MAX_REQUESTS' => '0', 'FORCE_HTTPS' => 'false', 'DB_PERSISTENT' => 'true'];
+    public const WORKER_ENV = ['PHP_FCGI_MAX_REQUESTS' => '0', 'FORCE_HTTPS' => 'false', 'DB_PERSISTENT' => 'true', 'TRUSTED_PROXIES' => 'none'];
 
     protected $signature = 'exams:hall-server
         {--port=8080 : The port the lab computers connect to}
@@ -80,6 +89,7 @@ class HallServer extends Command
         }
         file_put_contents($prefix.'/conf/nginx.conf', self::nginxConfig($port, $workers, public_path()));
 
+        File::delete([storage_path(self::STOP_FILE), storage_path(self::RUNNING_FILE)]);
         $this->trapStop();
 
         for ($i = 0; $i < $workers; $i++) {
@@ -96,6 +106,8 @@ class HallServer extends Command
             return self::FAILURE;
         }
 
+        File::put(storage_path(self::RUNNING_FILE), json_encode(['port' => $port, 'started_at' => now()->toIso8601String()]));
+
         $this->newLine();
         $this->info("The exam-hall server is running with {$workers} PHP workers.");
         $this->line('On each lab computer, open:');
@@ -110,6 +122,10 @@ class HallServer extends Command
         $restarts = 0;
         while ($this->running) {
             sleep(1);
+
+            if (is_file(storage_path(self::STOP_FILE))) {
+                break;
+            }
 
             if (! $this->alive('nginx')) {
                 $this->error('nginx stopped unexpectedly. Stopping the server; start it again with the same command.');
@@ -128,6 +144,7 @@ class HallServer extends Command
 
         $this->stopAll();
         self::clearWorkerCaches();
+        File::delete([storage_path(self::STOP_FILE), storage_path(self::RUNNING_FILE)]);
         $this->info('The exam-hall server has stopped.');
 
         return self::SUCCESS;

@@ -9,6 +9,7 @@ use App\Models\ExamRegistration;
 use App\Models\ExamSession;
 use App\Models\RegistrationLog;
 use App\Models\StaffCandidate;
+use App\Support\OrgType;
 use App\Support\Settings;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -112,11 +113,11 @@ class CheckInController extends Controller
 
         $request->validate(
             ['identity_confirmed' => ['accepted']],
-            ['identity_confirmed.accepted' => 'Tick the box to confirm you have checked the candidate’s ID.']
+            ['identity_confirmed.accepted' => 'Tick the box to confirm you have checked the '.OrgType::person().'’s ID.']
         );
 
         if ($registration->status !== 'assigned') {
-            return $this->back($sitting, 'error', 'This candidate cannot be checked in from their current status.');
+            return $this->back($sitting, 'error', 'This '.OrgType::person().' cannot be checked in from their current status.');
         }
         if ($sitting->status === 'closed') {
             return $this->back($sitting, 'error', 'This sitting is closed.');
@@ -152,7 +153,7 @@ class CheckInController extends Controller
         $this->guard($request, $sitting);
 
         if ($registration->status !== 'checked_in') {
-            return $this->back($sitting, 'error', 'Only a candidate who has been checked in can be admitted.');
+            return $this->back($sitting, 'error', 'Only '.OrgType::aPerson().' who has been checked in can be admitted.');
         }
 
         $registration->update(['status' => 'admitted', 'admitted_at' => now()]);
@@ -178,7 +179,7 @@ class CheckInController extends Controller
             RegistrationLog::record($sitting->exam_id, 'admitted_all', $registrations->count().' candidate(s) in '.$sitting->name);
         });
 
-        return $this->back($sitting, 'status', $registrations->count().' candidate(s) admitted.');
+        return $this->back($sitting, 'status', $registrations->count().' '.OrgType::person().'(s) admitted.');
     }
 
     public function revoke(Request $request, ExamRegistration $registration): RedirectResponse
@@ -187,7 +188,7 @@ class CheckInController extends Controller
         $this->guard($request, $sitting);
 
         if ($registration->status !== 'admitted') {
-            return $this->back($sitting, 'error', 'This candidate is not admitted.');
+            return $this->back($sitting, 'error', 'This '.OrgType::person().' is not admitted.');
         }
 
         $registration->update(['status' => 'checked_in', 'admitted_at' => null]);
@@ -202,7 +203,7 @@ class CheckInController extends Controller
         $this->guard($request, $sitting);
 
         if (! in_array($registration->status, ['checked_in', 'admitted'], true)) {
-            return $this->back($sitting, 'error', 'A new PIN can only be issued to a candidate who has been checked in.');
+            return $this->back($sitting, 'error', 'A new PIN can only be issued to '.OrgType::aPerson().' who has been checked in.');
         }
 
         $pin = $registration->issuePin();
@@ -232,7 +233,7 @@ class CheckInController extends Controller
         $this->guard($request, $sitting);
 
         if ($registration->status !== 'checked_in') {
-            return $this->back($sitting, 'error', 'Only a candidate who is checked in but not yet admitted can be undone.');
+            return $this->back($sitting, 'error', 'Only '.OrgType::aPerson().' who is checked in but not yet admitted can be undone.');
         }
 
         $registration->update([
@@ -250,7 +251,7 @@ class CheckInController extends Controller
         $this->guard($request, $sitting);
 
         if ($registration->status !== 'assigned') {
-            return $this->back($sitting, 'error', 'Only a candidate who has not arrived can be marked absent.');
+            return $this->back($sitting, 'error', 'Only '.OrgType::aPerson().' who has not arrived can be marked absent.');
         }
 
         $registration->update(['status' => 'absent']);

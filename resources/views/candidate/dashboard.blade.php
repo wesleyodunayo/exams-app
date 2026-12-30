@@ -26,7 +26,7 @@
     <div class="space-y-5 lg:col-span-2">
 
         <section class="{{ $card }}">
-            <span class="inline-block rounded-full border border-green-600 px-3 py-0.5 text-sm font-semibold text-green-700 dark:border-green-400 dark:text-green-400">{{ $attempt ? 'Exam in progress' : 'Ready to begin' }}</span>
+            <span class="inline-block rounded-full border border-emerald-600 px-3 py-0.5 text-sm font-semibold text-emerald-700 dark:border-emerald-400 dark:text-emerald-400">{{ $attempt ? 'Exam in progress' : 'Ready to begin' }}</span>
             <h1 class="mt-2.5 text-2xl font-bold">{{ $exam->title }}</h1>
             <p class="text-sm text-slate-500 dark:text-slate-400">Read the overview and the rules below, then start when you are ready.</p>
 
@@ -49,7 +49,7 @@
                     <table class="ledger w-full text-left text-sm">
                         <thead>
                             <tr class="border-b border-slate-200 text-xs font-semibold text-slate-500 dark:border-slate-700 dark:text-slate-400">
-                                <th class="py-2 pr-2">Section</th><th class="px-2 py-2 text-right">Questions</th><th class="px-2 py-2 text-right">Time per question</th><th class="py-2 pl-2 text-right">Marks</th>
+                                <th class="py-2 pr-2">Section</th><th class="px-2 py-2 text-right">Questions</th>@unless ($exam->isWholeExamTimed())<th class="px-2 py-2 text-right">Time per question</th>@endunless<th class="py-2 pl-2 text-right">Marks</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -58,14 +58,14 @@
                             <tr class="border-b border-slate-200 dark:border-slate-700">
                                 <td class="py-2.5 pr-2">{{ $loop->iteration }}. {{ $s->title }}</td>
                                 <td class="px-2 py-2.5 text-right tabular-nums">{{ $s->question_count }}</td>
-                                <td class="px-2 py-2.5 text-right tabular-nums">{{ $secs }} sec</td>
+                                @unless ($exam->isWholeExamTimed())<td class="px-2 py-2.5 text-right tabular-nums">{{ $secs }} sec</td>@endunless
                                 <td class="py-2.5 pl-2 text-right tabular-nums">{{ rtrim(rtrim(number_format($s->question_count * $s->marks_per_question, 2), '0'), '.') }}</td>
                             </tr>
                         @endforeach
                         </tbody>
                         <tfoot>
                             <tr class="font-bold">
-                                <td class="py-2.5 pr-2">Total</td><td class="px-2 py-2.5 text-right tabular-nums">{{ $totals['questions'] }}</td><td></td>
+                                <td class="py-2.5 pr-2">Total</td><td class="px-2 py-2.5 text-right tabular-nums">{{ $totals['questions'] }}</td>@unless ($exam->isWholeExamTimed())<td></td>@endunless
                                 <td class="py-2.5 pl-2 text-right tabular-nums">{{ rtrim(rtrim(number_format($totals['marks'], 2), '0'), '.') }}</td>
                             </tr>
                         </tfoot>
@@ -77,9 +77,19 @@
         <section class="{{ $card }}">
             <h2 class="mb-3 text-lg font-semibold">Rules</h2>
             <ul class="mb-4 list-disc space-y-1.5 pl-5">
-                <li>You will see <b>one question at a time</b> and cannot go back to an earlier question.</li>
-                <li>Each question has its own timer. When it runs out, your selection is saved and the next question appears.</li>
-                <li>Questions and options appear in a different order for each candidate.</li>
+                @if ($exam->allowsMovingFreely())
+                    <li>You will see <b>one question at a time</b>. You can go back to any question, change your answer, and flag questions to look at again.</li>
+                    <li>You have <b>{{ $duration }}</b> for the whole exam. When it runs out, the exam is submitted with the answers you have chosen.</li>
+                @elseif ($exam->isWholeExamTimed())
+                    <li>You will see <b>one question at a time</b> and cannot go back to an earlier question.</li>
+                    <li>You have <b>{{ $duration }}</b> for the whole exam. When it runs out, the exam is submitted with the answers you have chosen.</li>
+                @else
+                    <li>You will see <b>one question at a time</b> and cannot go back to an earlier question.</li>
+                    <li>Each question has its own timer. When it runs out, your selection is saved and the next question appears.</li>
+                @endif
+                @if ($exam->shuffle_questions || $exam->shuffle_options)
+                    <li>{{ $exam->shuffle_questions && $exam->shuffle_options ? 'Questions and options appear' : ($exam->shuffle_questions ? 'Questions appear' : 'Answer options appear') }} in a different order for each {{ \App\Support\OrgType::person() }}.</li>
+                @endif
                 <li>Your answers are saved as you go. If you are disconnected, sign in again and you will continue where you stopped.</li>
                 @php $tabRule = \App\Services\TabAwayService::currentRule(); @endphp
                 @if ($tabRule && $tabRule['marks_each'] > 0 && $tabRule['cap'] > 0)
@@ -91,8 +101,14 @@
                 @else
                     <li>Leaving the exam tab is recorded and flagged for review.</li>
                 @endif
+                @if (\App\Support\SoundClips::takenFor($exam))
+                    <li data-microphone-rule><b>Your microphone listens throughout the exam.</b> Nothing is recorded while it is quiet. If there is talking or noise, a short clip is kept for the invigilators to check. Your browser will ask to use the microphone. If you have none, or say no, you can still write the exam; this is noted. Clips are kept for {{ \App\Support\SoundClips::KEEP_DAYS }} days, then deleted.</li>
+                @endif
+                @if (\App\Support\Snapshots::takenFor($exam))
+                    <li data-camera-rule><b>Your camera takes photos of you</b> when you start, now and then during the exam, and when you come back to the exam tab, so the invigilators can check it is you. Your browser will ask to use the camera. If you have no camera, or say no, you can still write the exam; this is noted. The photos are kept for {{ \App\Support\Snapshots::KEEP_DAYS }} days, then deleted.</li>
+                @endif
                 <li>The exam fills the screen once you start answering. Leaving full screen is recorded for review, and the question stays covered until you go back.</li>
-                <li>Do not communicate with other candidates. Raise your hand if you need an invigilator.</li>
+                <li>Do not communicate with other {{ \App\Support\OrgType::people() }}. Raise your hand if you need an invigilator.</li>
             </ul>
 
             @if (! $paperReady)
@@ -117,10 +133,10 @@
         <section class="{{ $card }}">
             <div class="mb-3 flex h-14 w-14 items-center justify-center rounded-full bg-blue-50 text-xl font-bold text-blue-700 dark:bg-slate-700 dark:text-blue-400" aria-hidden="true">{{ $initials }}</div>
             <h2 class="text-lg font-semibold">{{ $cand->full_name }}</h2>
-            <p class="mb-2 text-sm text-slate-500 dark:text-slate-400">{{ $isStaff ? 'Staff candidate' : 'Intern applicant' }}</p>
-            <div class="{{ $row }}"><span class="text-slate-500 dark:text-slate-400">{{ $isStaff ? 'File number' : 'Application no.' }}</span><b>{{ $isStaff ? $cand->file_number : $cand->application_number }}</b></div>
+            <p class="mb-2 text-sm text-slate-500 dark:text-slate-400">{{ $isStaff ? ucfirst(\App\Support\OrgType::person()) : 'Intern applicant' }}</p>
+            <div class="{{ $row }}"><span class="text-slate-500 dark:text-slate-400">{{ $isStaff ? ucfirst(\App\Support\OrgType::idWord()) : 'Application no.' }}</span><b>{{ $isStaff ? $cand->file_number : $cand->application_number }}</b></div>
             @if ($isStaff)
-                @if ($cand->cadre)<div class="{{ $row }}"><span class="text-slate-500 dark:text-slate-400">Cadre</span><b>{{ trim($cand->cadre.' '.$cand->level) }}</b></div>@endif
+                @if ($cand->cadre)<div class="{{ $row }}"><span class="text-slate-500 dark:text-slate-400">Group</span><b>{{ trim($cand->cadre.' '.$cand->level) }}</b></div>@endif
                 @if ($cand->department)<div class="{{ $row }}"><span class="text-slate-500 dark:text-slate-400">Department</span><b>{{ $cand->department }}</b></div>@endif
             @endif
             @if ($registration->seat_number)<div class="{{ $row }}"><span class="text-slate-500 dark:text-slate-400">Seat</span><b>{{ $registration->seat_number }}</b></div>@endif

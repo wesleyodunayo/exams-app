@@ -5,53 +5,52 @@ namespace App\Http\Controllers\Bank;
 use App\Http\Controllers\Controller;
 use App\Models\Question;
 use App\Models\Topic;
+use App\Models\User;
 use App\Support\QuestionNormalizer;
+use App\Support\Spreadsheet;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\View\View;
-use Symfony\Component\HttpFoundation\StreamedResponse;
+use Symfony\Component\HttpFoundation\Response;
 
 class QuestionImportController extends Controller
 {
     private const MAX_ROWS = 1000;
+
     private const LETTERS = ['A' => 0, 'B' => 1, 'C' => 2, 'D' => 3, 'E' => 4, 'F' => 5];
 
-    public function create(): View
+    public function create(Request $request): View
     {
         Gate::authorize('create', Question::class);
 
-        return view('bank.import', ['topics' => Topic::with('category')->orderBy('name')->get()]);
+        return view('bank.import', ['topics' => Topic::choicesFor($request->user())]);
     }
 
-    public function template(): StreamedResponse
+    public function template(Request $request): Response
     {
         Gate::authorize('create', Question::class);
 
+        $header = ['topic', 'type', 'question', 'option_a', 'option_b', 'option_c', 'option_d', 'option_e', 'option_f', 'correct', 'explanation'];
         $rows = [
-            ['topic', 'type', 'question', 'option_a', 'option_b', 'option_c', 'option_d', 'option_e', 'option_f', 'correct', 'explanation'],
             ['General Knowledge', 'single_choice', 'What is the capital city of Nigeria?', 'Lagos', 'Abuja', 'Kano', 'Port Harcourt', '', '', 'B', ''],
             ['Clinical Practice', 'multi_select', 'Which of these are vital signs?', 'Temperature', 'Pulse', 'Eye colour', 'Respiratory rate', '', '', 'A;B;D', ''],
             ['Clinical Practice', 'true_false', 'A normal adult resting heart rate is 60 to 100 beats per minute.', '', '', '', '', '', '', 'true', ''],
         ];
 
-        return response()->streamDownload(function () use ($rows) {
-            $out = fopen('php://output', 'w');
-            foreach ($rows as $row) {
-                fputcsv($out, $row, ',', '"', '');
-            }
-            fclose($out);
-        }, 'question-import-template.csv', ['Content-Type' => 'text/csv']);
+        return Spreadsheet::download('question-import-template', $header, $rows, Spreadsheet::format($request->query('format')));
     }
 
     public function store(Request $request): RedirectResponse
     {
         Gate::authorize('create', Question::class);
 
-        $request->validate(['file' => ['required', 'file', 'mimes:csv,txt', 'max:2048']]);
+        $request->validate(['file' => Spreadsheet::UPLOAD_RULES], ['file.extensions' => 'Upload a CSV or Excel (.xlsx) file.', 'file.mimes' => 'Upload a CSV or Excel (.xlsx) file.']);
 
-        [$valid, $errors] = $this->parse($request->file('file')->getRealPath());
+        [$valid, $errors] = $this->parse($request->file('file'), $request->user());
 
         if ($errors) {
             return redirect()->route('bank.import.create')
@@ -61,12 +60,14 @@ class QuestionImportController extends Controller
         }
 
         $userId = $request->user()->id;
+        $bank = Question::bankFrom($request->input('bank'));
 
-        DB::transaction(function () use ($valid, $userId) {
+        DB::transaction(function () use ($valid, $userId, $bank) {
             foreach ($valid as $row) {
                 $question = Question::create([
                     'topic_id' => $row['topic']->id,
                     'exam_category_id' => $row['topic']->exam_category_id,
+                    'bank' => $bank,
                     'type' => $row['type'],
                     'stem' => $row['stem'],
                     'explanation' => $row['explanation'],
@@ -78,18 +79,19 @@ class QuestionImportController extends Controller
             }
         });
 
-        return redirect()->route('bank.questions.index', ['status' => 'draft'])
+        return redirect()->route('bank.questions.index', ['status' => 'draft', 'bank' => $bank])
             ->with('status', count($valid).' question(s) imported as drafts. Check them, then use "Send all my drafts for review".');
     }
 
     /** @return array{0: array, 1: string[]}  [valid rows, errors] */
-    private function parse(string $path): array
+    private function parse(UploadedFile $file, User $user): array
     {
         $errors = [];
         $valid = [];
 
-        $handle = fopen($path, 'r');
-        $header = fgetcsv($handle, null, ',', '"', '');
+        $lines = Spreadsheet::rows($file);
+        $header = $lines->current();
+        $lines->next();
 
         if (! $header) {
             return [[], ['The file is empty.']];
@@ -103,10 +105,11 @@ class QuestionImportController extends Controller
             }
         }
 
-        $topicsByName = Topic::all()->groupBy(fn ($t) => mb_strtolower($t->name));
+        $topicsByName = Topic::choicesFor($user)->groupBy(fn ($t) => mb_strtolower($t->name));
         $line = 1;
 
-        while (($cells = fgetcsv($handle, null, ',', '"', '')) !== false) {
+        for (; $lines->valid(); $lines->next()) {
+            $cells = $lines->current();
             $line++;
 
             if (count(array_filter($cells, fn ($c) => trim((string) $c) !== '')) === 0) {
@@ -173,6 +176,7 @@ class QuestionImportController extends Controller
                 foreach ($rowErrors as $message) {
                     $errors[] = "Row {$line}: {$message}.";
                 }
+
                 continue;
             }
 
@@ -181,11 +185,10 @@ class QuestionImportController extends Controller
                 'type' => $type,
                 'stem' => $row['question'],
                 'explanation' => ($row['explanation'] ?? '') !== '' ? $row['explanation'] : null,
-                'options' => $result['options'],
+                // A spreadsheet carries no pictures
+                'options' => array_map(fn (array $option) => Arr::except($option, 'image'), $result['options']),
             ];
         }
-
-        fclose($handle);
 
         if (! $valid && ! $errors) {
             $errors[] = 'The file has no questions in it.';

@@ -25,10 +25,12 @@ final class AuditCatalog
         'account_unlocked', 'pin_reissued', 'admission_revoked', 'check_in_undone',
         'candidate_removed', 'list_discarded', 'extra_time_set', 'email_updated',
         'time_granted', 'sitting_paused', 'sitting_resumed', 'time_given_all',
-        'staff.deactivated', 'staff.password_reset', 'auth.failed', 'candidate.locked', 'candidate.results_code_failed', 'candidate.results_pin_locked', 'audit.export', 'admin.settings.update',
+        'staff.deactivated', 'staff.password_reset', 'staff.two_step_off', 'staff.two_step_reset', 'staff.recovery_code_used', 'auth.failed', 'candidate.locked', 'candidate.network_refused', 'candidate.results_code_failed', 'candidate.results_pin_locked', 'audit.export', 'admin.settings.update',
         'bank.questions.destroy', 'bank.questions.delete-selected', 'officer.exams.reopen', 'officer.exams.sittings.destroy',
         'officer.applicants.reject', 'bank.questions.retire', 'intern.email_verified_by_staff', 'results.penalty_waived',
+        'results.marks_deducted', 'results.deduction_cancelled',
         'appeal.rescored', 'appeal.key_corrected', 'officer.applicants.documents_downloaded', 'backup.downloaded', 'backup.restored', 'results.unfinished_submitted',
+        'admin.signature.update',
     ];
 
     /** Staff actions captured from the request: route name => [category, what happened]. */
@@ -54,11 +56,27 @@ final class AuditCatalog
         'officer.practice.store' => ['exams', 'Added a practice exam question'],
         'officer.practice.update' => ['exams', 'Edited a practice exam question'],
         'officer.practice.destroy' => ['exams', 'Deleted a practice exam question'],
+        'officer.prep.tests.store' => ['exams', 'Added a practice test'],
+        'officer.prep.tests.update' => ['exams', 'Edited a practice test'],
+        'officer.prep.codes.store' => ['exams', 'Made a batch of practice test access codes'],
+        'officer.prep.codes.download' => ['exams', 'Downloaded practice test access codes'],
+        'officer.prep.codes.withdraw' => ['exams', 'Withdrew unused practice test access codes'],
+        'officer.prep.packages.store' => ['exams', 'Put practice test access on sale'],
+        'officer.prep.packages.update' => ['exams', 'Changed practice test access on sale'],
+        'officer.prep.students.access' => ['accounts', 'Turned a practice test student\'s access on or off'],
+        'officer.prep.students.password' => ['accounts', 'Set a new password for a practice test student'],
         'officer.exams.store' => ['exams', 'Created an exam'],
         'officer.exams.update' => ['exams', 'Edited an exam'],
         'officer.exams.submit' => ['exams', 'Sent an exam for review'],
         'officer.exams.approve' => ['exams', 'Approved an exam'],
         'officer.exams.reopen' => ['exams', 'Returned an exam to draft'],
+        'officer.exams.webcam' => ['exams', 'Switched webcam photos on or off for an exam'],
+        'officer.exams.sound' => ['exams', 'Switched sound clips on or off for an exam'],
+        'officer.exams.visibility' => ['exams', 'Changed what candidates see of an exam\'s result'],
+        'officer.exams.hall.send' => ['exams', 'Sent an exam to the exam hall'],
+        'officer.exams.hall.export' => ['exams', 'Downloaded an exam-hall package'],
+        'officer.exams.hall.import' => ['results', 'Brought results back from the exam hall'],
+        'officer.exams.hall.cancel' => ['exams', 'Called an exam back from the exam hall'],
         'officer.exams.sections.questions.add' => ['exams', 'Added a question to a section'],
         'officer.exams.sections.questions.remove' => ['exams', 'Removed a question from a section'],
         'officer.exams.sections.questions.move' => ['exams', 'Reordered a section\'s questions'],
@@ -83,6 +101,7 @@ final class AuditCatalog
         'results.exams.notify' => ['results', 'Emailed candidates that results are ready'],
         'results.exams.export' => ['results', 'Exported results to CSV'],
         'results.exams.print' => ['results', 'Printed the ranked list'],
+
     ];
 
     /** Routes the dedicated loggers already cover, so the request recorder leaves them alone. */
@@ -128,6 +147,11 @@ final class AuditCatalog
         'reactivated' => 'Reactivated a staff account',
         'password_reset' => 'Reset a staff password',
         'password_changed' => 'Changed their own password',
+        'two_step_on' => 'Turned on two-step sign-in',
+        'two_step_off' => 'Turned off two-step sign-in',
+        'two_step_reset' => 'Reset two-step sign-in',
+        'two_step_failed' => 'Typed a wrong two-step code',
+        'recovery_code_used' => 'Signed in with a recovery code',
     ];
 
     public const ATTEMPT_EVENTS = [

@@ -17,6 +17,8 @@ class Attempt extends Model
     {
         return [
             'started_at' => 'datetime',
+            'deadline_at' => 'datetime',
+            'current_position' => 'integer',
             'submitted_at' => 'datetime',
             'last_seen_at' => 'datetime',
             'last_heartbeat_at' => 'datetime',
@@ -36,6 +38,18 @@ class Attempt extends Model
     public function questions(): HasMany
     {
         return $this->hasMany(AttemptQuestion::class)->orderBy('position');
+    }
+
+    /** @return HasMany<AttemptSnapshot, $this> */
+    public function snapshots(): HasMany
+    {
+        return $this->hasMany(AttemptSnapshot::class);
+    }
+
+    /** @return HasMany<AttemptSoundClip, $this> */
+    public function soundClips(): HasMany
+    {
+        return $this->hasMany(AttemptSoundClip::class);
     }
 
     public function events(): HasMany

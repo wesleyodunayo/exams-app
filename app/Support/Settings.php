@@ -4,6 +4,7 @@ namespace App\Support;
 
 use App\Models\Setting;
 use App\Models\User;
+use Illuminate\Support\Collection;
 use Throwable;
 
 /**
@@ -29,7 +30,7 @@ class Settings
         return is_numeric($value) && $value >= $def['min'] && $value <= $def['max'] ? (int) $value : $def['default'];
     }
 
-    /** @return array<string, array<string, mixed>> */
+    /** @return array<string, array<string, mixed>> every setting, by key */
     public function definitions(): array
     {
         return config('settings.items');
@@ -81,14 +82,22 @@ class Settings
         return $changes;
     }
 
-    /** Put everything back to the standard values. */
-    public function reset(?User $by): array
+    /** Whether an on/off setting, such as one of the features, is on. */
+    public static function on(string $key): bool
     {
-        return $this->save(collect($this->definitions())->map(fn ($d) => $d['default'])->all(), $by);
+        return self::int($key) === 1;
     }
 
-    /** @return \Illuminate\Support\Collection<string, Setting> the saved rows, for "last changed by" */
-    public function rows(): \Illuminate\Support\Collection
+    /** Put everything back to the standard values, except the features: those are a choice, not a rule. */
+    public function reset(?User $by): array
+    {
+        return $this->save(collect($this->definitions())
+            ->reject(fn ($d) => $d['group'] === 'features')
+            ->map(fn ($d) => $d['default'])->all(), $by);
+    }
+
+    /** @return Collection<string, Setting> the saved rows, for "last changed by" */
+    public function rows(): Collection
     {
         try {
             return Setting::with('updatedBy')->get()->keyBy('key');

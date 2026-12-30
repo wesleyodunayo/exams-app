@@ -10,10 +10,13 @@
     "license": "MIT",
     "require": {
         "php": "^8.3",
+        "bacon/bacon-qr-code": "^3.1",
+        "dompdf/dompdf": "^3.1",
         "laravel/framework": "^13.17",
         "laravel/tinker": "^3.0",
         "league/flysystem-aws-s3-v3": "^3.35",
-        "resend/resend-php": "^1.19"
+        "resend/resend-php": "^1.19",
+        "spatie/simple-excel": "^3.11"
     },
     "require-dev": {
         "fakerphp/faker": "^1.23",

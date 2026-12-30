@@ -15,7 +15,7 @@
 
     // Group the work areas by where they sit in the life of an exam
     $groups = ['Prepare' => [], 'On exam day' => [], 'Afterwards' => [], 'Administration' => [], 'Coming soon' => []];
-    foreach ($role->workAreas() as $area) {
+    foreach (\App\Support\StaffMenu::areas($user) as $area) {
         [$title, $text, $route] = $area;
         $key = match (true) {
             ! $route => 'Coming soon',
@@ -32,45 +32,93 @@
 @endphp
 
 @section('content')
-{{-- Greeting band --}}
-<section class="omr-field relative mb-6 overflow-hidden rounded-2xl px-6 py-7 text-white sm:px-8" data-dashboard-hero>
-    {{-- Fade the answer-sheet pattern behind the words so it never sits on the text --}}
-    <div class="pointer-events-none absolute inset-0 bg-linear-to-r from-blue-900 via-blue-900/90 to-blue-900/30" aria-hidden="true"></div>
-    <div class="relative flex flex-wrap items-end justify-between gap-x-8 gap-y-4">
-        <div class="min-w-0">
-            <p class="text-sm font-semibold text-blue-100">{{ now()->format('l j F Y') }}</p>
-            <h1 class="mt-1 font-display text-3xl font-extrabold leading-tight tracking-tight sm:text-4xl">{{ $greeting }}, {{ $firstName }}</h1>
-            <p class="mt-2 flex flex-wrap items-center gap-2 text-blue-100">
-                <span class="rounded-full bg-white/15 px-2.5 py-0.5 text-xs font-semibold text-white">{{ $role->label() }}</span>
-                @if ($attention === [])
-                    <span>Nothing needs your attention right now.</span>
-                @else
-                    <span>{{ count($attention) }} {{ \Illuminate\Support\Str::plural('thing', count($attention)) }} {{ count($attention) === 1 ? 'needs' : 'need' }} your attention.</span>
-                @endif
-            </p>
-        </div>
-        @if ($nextSitting)
-            <a href="{{ route('invigilator.sittings.show', $nextSitting) }}" class="group rounded-xl bg-blue-950/80 px-4 py-3 ring-1 ring-white/20 backdrop-blur-sm transition-colors hover:bg-blue-950">
-                <span class="block text-xs font-semibold uppercase tracking-wide text-blue-100">Next sitting</span>
-                <span class="mt-0.5 block font-display text-lg font-bold leading-tight">{{ $nextSitting->exam->title }}</span>
-                <span class="block text-sm text-blue-100">{{ $nextSitting->starts_at->isToday() ? 'Today' : $nextSitting->starts_at->format('D j M') }}, {{ $nextSitting->starts_at->format('g:i A') }} · {{ $nextSitting->starts_at->diffForHumans() }}</span>
-            </a>
-        @endif
+{{-- Greeting --}}
+<header class="mb-7 flex flex-wrap items-end justify-between gap-x-8 gap-y-4" data-dashboard-hero>
+    <div class="min-w-0">
+        <p class="text-sm font-medium {{ $muted }}">{{ now()->format('l j F Y') }}</p>
+        <h1 class="page-title mt-1">{{ $greeting }}, {{ $firstName }}</h1>
+        <p class="mt-2 flex flex-wrap items-center gap-2 text-sm {{ $muted }}">
+            <span class="chip chip-info">{{ $user->roleLabel() }}</span>
+            @if ($attention === [])
+                <span>Nothing needs your attention right now.</span>
+            @else
+                <span>{{ count($attention) }} {{ \Illuminate\Support\Str::plural('thing', count($attention)) }} {{ count($attention) === 1 ? 'needs' : 'need' }} your attention.</span>
+            @endif
+        </p>
     </div>
-</section>
+    @if ($nextSitting)
+        <a href="{{ route('invigilator.sittings.show', $nextSitting) }}" class="panel group flex items-center gap-3.5 !py-3 transition-colors hover:border-blue-400">
+            <span class="grid h-11 w-11 shrink-0 place-items-center rounded-lg bg-blue-700 text-white dark:bg-blue-600"><x-icon name="calendar" class="h-5 w-5" /></span>
+            <span class="min-w-0">
+                <span class="block text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">Next sitting</span>
+                <span class="block font-semibold leading-tight group-hover:text-blue-700 dark:group-hover:text-blue-300">{{ $nextSitting->exam->title }}</span>
+                <span class="block text-sm {{ $muted }}">{{ $nextSitting->starts_at->isToday() ? 'Today' : $nextSitting->starts_at->format('D j M') }}, {{ $nextSitting->starts_at->format('g:i A') }} · {{ $nextSitting->starts_at->diffForHumans() }}</span>
+            </span>
+        </a>
+    @endif
+</header>
 
-{{-- Live figures --}}
-@if ($stats !== [])
+@if ($analytics = $dashboard->analytics())
+    {{-- The period and exam the figures and charts cover --}}
+    <form method="GET" action="{{ route('staff.dashboard') }}" class="mb-5 flex flex-wrap items-end gap-3" data-dashboard-filters>
+        <label class="min-w-40">
+            <span class="mb-1.5 block text-sm font-semibold">Period</span>
+            <select name="period" class="field py-2!">
+                @foreach (\App\Support\ExamAnalytics::PERIODS as $value => $text)
+                    <option value="{{ $value }}" @selected($analytics->period === $value)>{{ $text }}</option>
+                @endforeach
+            </select>
+        </label>
+        <label class="min-w-56 max-w-xs flex-1">
+            <span class="mb-1.5 block text-sm font-semibold">Exam</span>
+            <select name="exam" class="field py-2!">
+                <option value="">All exams</option>
+                @foreach (\App\Support\ExamAnalytics::examChoices() as $exam)
+                    <option value="{{ $exam->id }}" @selected($analytics->examId === $exam->id)>{{ $exam->title }}@if ($exam->cycle_year) {{ $exam->cycle_year }}@endif</option>
+                @endforeach
+            </select>
+        </label>
+        <button type="submit" class="btn btn-primary">Apply</button>
+        <a href="{{ request()->fullUrl() }}" class="btn btn-outline ml-auto"><x-icon name="refresh" class="h-4 w-4" />Refresh</a>
+    </form>
+
+    {{-- The figures for the period, each against the period before --}}
+    <div class="mb-6 grid grid-cols-2 gap-4 lg:grid-cols-4" data-dashboard-figures>
+        @foreach ($analytics->figures() as $figure)
+            <x-figure :figure="$figure" :against="'the '.\Illuminate\Support\Str::lower($analytics->periodLabel()).' before'" />
+        @endforeach
+    </div>
+@elseif ($stats !== [])
+    {{-- Live figures --}}
     @php $statCols = [1 => 'lg:grid-cols-1', 2 => 'lg:grid-cols-2', 3 => 'lg:grid-cols-3', 4 => 'lg:grid-cols-4'][count($stats)]; @endphp
-    <div class="mb-6 grid grid-cols-2 gap-3 {{ $statCols }}">
+    <div class="mb-6 grid grid-cols-2 gap-4 {{ $statCols }}">
         @foreach ($stats as $stat)
-            <a href="{{ $stat['route'] }}" class="panel group block !p-4 transition-colors hover:border-blue-600 dark:hover:border-blue-400">
-                <p class="text-sm {{ $muted }}">{{ $stat['label'] }}</p>
-                <p class="mt-1 flex items-baseline gap-2">
-                    <span class="font-display text-3xl font-bold leading-none tabular-nums {{ $stat['tone'] === 'warn' ? 'text-amber-700 dark:text-amber-300' : 'group-hover:text-blue-700 dark:group-hover:text-blue-300' }}">{{ $stat['value'] }}</span>
-                    @if ($stat['sub'])<span class="text-sm font-semibold text-slate-500 dark:text-slate-400">{{ $stat['sub'] }}</span>@endif
+            <a href="{{ $stat['route'] }}" class="panel group block transition-colors hover:border-blue-400 dark:hover:border-blue-500">
+                <p class="flex items-center justify-between gap-2 text-sm font-medium {{ $muted }}">
+                    {{ $stat['label'] }}
+                    @if ($stat['tone'] === 'warn')<span class="h-2 w-2 shrink-0 rounded-full bg-marker-400" aria-hidden="true"></span>@endif
+                </p>
+                <p class="mt-2 flex items-baseline gap-2">
+                    <span class="text-3xl font-bold leading-none tracking-tight tabular-nums text-slate-900 dark:text-white {{ $stat['tone'] === 'warn' ? '!text-amber-700 dark:!text-amber-300' : '' }}">{{ $stat['value'] }}</span>
+                    @if ($stat['sub'])<span class="text-sm font-medium text-slate-500 dark:text-slate-400">{{ $stat['sub'] }}</span>@endif
                 </p>
             </a>
+        @endforeach
+    </div>
+@endif
+
+{{-- Charts --}}
+@if (($charts = $dashboard->charts()) !== [])
+    @php
+        // Three columns: a wide chart takes two. The last chart stretches to close any gap at the end of its row.
+        $spans = array_map(fn ($c) => $c['wide'] ? 2 : 1, $charts);
+        $gap = (3 - array_sum($spans) % 3) % 3;
+        $spans[array_key_last($spans)] += $gap;
+        $spanClass = [1 => '', 2 => 'xl:col-span-2', 3 => 'xl:col-span-3'];
+    @endphp
+    <div class="mb-6 grid grid-cols-1 gap-4 xl:grid-cols-3" data-dashboard-charts>
+        @foreach ($charts as $i => $c)
+            <x-chart-card :key="$c['key']" :title="$c['title']" :subtitle="$c['subtitle']" :chart="$c['chart']" class="{{ $spanClass[min(3, $spans[$i])] }}" />
         @endforeach
     </div>
 @endif
@@ -81,14 +129,14 @@
         <h2 class="px-5 pb-2 pt-5 font-display text-lg font-bold">Needs your attention</h2>
         @if ($attention === [])
             <div class="flex items-center gap-3 px-5 pb-5 pt-1">
-                <span class="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-green-100 text-green-700 dark:bg-green-900 dark:text-green-200"><x-icon name="check" class="h-5 w-5" /></span>
+                <span class="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-900 dark:text-emerald-200"><x-icon name="check" class="h-5 w-5" /></span>
                 <p class="text-sm {{ $muted }}">All clear. Nothing is waiting on you.</p>
             </div>
         @else
             <ul class="pb-2">
                 @foreach ($attention as $item)
                     <li class="border-t border-slate-200 first:border-t-0 dark:border-slate-700">
-                        <a href="{{ $item['route'] }}" class="group flex items-start gap-3 px-5 py-3.5 hover:bg-blue-50 dark:hover:bg-slate-700">
+                        <a href="{{ $item['route'] }}" class="group flex items-start gap-3 px-5 py-3.5 hover:bg-slate-50 dark:hover:bg-slate-700/50">
                             <span class="chip {{ $toneChip[$item['tone']] }} mt-0.5 shrink-0">{{ $toneWord[$item['tone']] }}</span>
                             <span class="min-w-0 flex-1">
                                 <span class="block font-semibold group-hover:text-blue-700 dark:group-hover:text-blue-300">{{ $item['text'] }}</span>
@@ -109,7 +157,7 @@
             <ul class="pb-2">
                 @foreach ($upcoming->take(6) as $s)
                     <li class="border-t border-slate-200 first:border-t-0 dark:border-slate-700">
-                        <a href="{{ route('invigilator.sittings.show', $s) }}" class="flex items-center gap-4 px-5 py-3 hover:bg-blue-50 dark:hover:bg-slate-700">
+                        <a href="{{ route('invigilator.sittings.show', $s) }}" class="flex items-center gap-4 px-5 py-3 hover:bg-slate-50 dark:hover:bg-slate-700/50">
                             <span class="grid w-12 shrink-0 place-items-center rounded-lg py-1 text-center {{ $s->starts_at->isToday() ? 'bg-blue-700 text-white' : 'bg-slate-100 dark:bg-slate-700' }}">
                                 <span class="text-[0.65rem] font-semibold uppercase tracking-wide">{{ $s->starts_at->isToday() ? 'Today' : $s->starts_at->format('D') }}</span>
                                 <span class="font-display text-lg font-bold leading-none">{{ $s->starts_at->format('j') }}</span>

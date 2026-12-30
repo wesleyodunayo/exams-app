@@ -89,7 +89,7 @@ class PaperGenerator
         $picked = collect();
 
         foreach ($section->blueprints()->orderBy('topic_id')->get() as $blueprint) {
-            $pool = Question::where('status', 'approved')
+            $pool = Question::forExams()->where('status', 'approved')
                 ->where('topic_id', $blueprint->topic_id)
                 ->whereNotIn('id', $inThisPaper)
                 ->get();

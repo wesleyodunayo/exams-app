@@ -50,7 +50,7 @@ it('still saves an exam with its sections from the form fields', function () {
     $this->actingAs(staffAs('exam_officer'))->post(route('officer.exams.store'), [
         'title' => 'New Promotion Exam', 'exam_category_id' => $f['category']->id, 'cycle_year' => 2027, 'paper_mode' => 'fixed_set',
         'pass_mark' => 50, 'pass_mark_type' => 'percentage', 'negative_mark_fraction' => 0, 'result_release' => 'hidden',
-        'shuffle_questions' => 1, 'shuffle_options' => 1, 'forward_only' => 1,
+        'shuffle_questions' => 1, 'shuffle_options' => 1, 'movement' => 'per_question',
         'sections' => [
             0 => ['id' => '', 'title' => 'General Knowledge', 'question_count' => 20, 'seconds_per_question' => 60, 'marks_per_question' => 1, 'instructions' => ''],
             1 => ['id' => '', 'title' => 'Field-Related', 'question_count' => 30, 'seconds_per_question' => 45, 'marks_per_question' => 1, 'instructions' => ''],
@@ -91,4 +91,21 @@ it('renders the remaining edit pages', function () {
     $admin = staffAs('super_admin');
     $this->actingAs($admin)->get(route('admin.staff.create'))->assertOk()->assertSee('New account');
     $this->actingAs($admin)->get(route('admin.staff.edit', $officer))->assertOk();
+});
+
+it('keeps the add category form in a pop-up, and opens it again when it comes back with errors', function () {
+    $officer = staffAs('exam_officer');
+
+    $this->actingAs($officer)->get(route('officer.categories.index'))
+        ->assertOk()
+        ->assertSee('data-modal-open="add-category"', false)
+        ->assertSee('<dialog id="add-category"', false)
+        ->assertDontSee('data-modal-start-open', false);
+
+    $this->actingAs($officer)
+        ->from(route('officer.categories.index'))
+        ->followingRedirects()
+        ->post(route('officer.categories.store'), ['_modal' => 'add-category', 'kind' => 'staff_cadre', 'name' => '', 'code' => ''])
+        ->assertOk()
+        ->assertSee('data-modal-start-open', false);
 });

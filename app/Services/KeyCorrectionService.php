@@ -13,6 +13,7 @@ use App\Models\User;
 use App\Support\Audit;
 use App\Support\MailBudget;
 use App\Support\MailGate;
+use App\Support\OrgType;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
@@ -207,7 +208,7 @@ class KeyCorrectionService
 
             [$url, $howTo] = $registration->candidate_type === 'applicant'
                 ? [route('intern.login'), 'Sign in to your internship application to see it.']
-                : [route('myresults.request'), 'Open the link and enter your file number with the PIN from your exam slip. If you lost the PIN, you can ask for a one-time code by email on the same page.'];
+                : [route('myresults.request'), 'Open the link and enter your '.OrgType::idWord().' with the PIN from your exam slip. If you lost the PIN, you can ask for a one-time code by email on the same page.'];
 
             try {
                 Mail::to($candidate->email)->send(new ResultCorrectedMail($candidate->first_name, $exam->title, $url, $howTo));

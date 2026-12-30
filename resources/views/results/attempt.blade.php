@@ -14,19 +14,22 @@
 
 <div class="mb-5 mt-3 flex flex-wrap items-start justify-between gap-3">
     <div>
-        <h1 class="page-title">{{ $candidate?->full_name ?? 'Candidate' }}</h1>
+        <h1 class="page-title">{{ $candidate?->full_name ?? ucfirst(\App\Support\OrgType::person()) }}</h1>
         <p class="font-mono text-sm {{ $muted }}">{{ $candidate?->file_number ?? $candidate?->application_number }} · started {{ $attempt->started_at->format('j M, g:i A') }}@if ($attempt->submitted_at), submitted {{ $attempt->submitted_at->format('g:i A') }} ({{ str_replace('_', ' ', $attempt->submit_reason) }})@endif</p>
     </div>
     <div class="flex flex-col items-end gap-2">
     @if ($appeals->isNotEmpty())
         <a href="{{ route('appeals.show', $appeals->first()) }}" class="text-sm font-semibold text-blue-700 hover:underline dark:text-blue-400">Remark {{ $appeals->first()->reference }} ({{ $appeals->first()->statusLabel() }})</a>
-    @elseif ($result)
+    @elseif ($result && auth()->user()->hasRight(\App\Enums\StaffRight::DecideRemarks))
         <a href="{{ route('appeals.create', $registration) }}" class="text-sm font-semibold text-blue-700 hover:underline dark:text-blue-400">Log a remark request</a>
     @endif
     @if ($result)
         <div class="text-right">
             <div class="text-3xl font-bold tabular-nums">{{ $num($result->total_marks) }}<span class="text-lg font-normal {{ $muted }}"> / {{ $num($result->max_marks) }}</span></div>
-            <span class="rounded-full px-2.5 py-0.5 text-xs font-semibold {{ $result->passed ? 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200' : 'bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200' }}">{{ $result->passed ? 'Pass' : 'Fail' }} · {{ $num($result->percentage) }}%{{ $rank ? ' · rank '.$rank : '' }}</span>
+            <span class="rounded-full px-2.5 py-0.5 text-xs font-semibold {{ $result->passed ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900 dark:text-emerald-200' : 'bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200' }}">{{ $result->passed ? 'Pass' : 'Fail' }} · {{ $num($result->percentage) }}%{{ $rank ? ' · rank '.$rank : '' }}</span>
+            @if ($result->deductionApplied() > 0)
+                <p class="mt-1.5 text-xs {{ $muted }}">Taken off by staff −{{ $num($result->deductionApplied()) }}</p>
+            @endif
             @if ($result->hasPenalty())
                 <p class="mt-1.5 text-xs {{ $muted }}">From the answers {{ $num($result->rawMarks()) }} · tab-away penalty {{ $result->penalty_waived ? 'waived' : '−'.$num($result->penaltyApplied()) }}</p>
             @endif
@@ -57,25 +60,26 @@
 
         <section class="{{ $card }}">
             <h2 class="mb-3 text-lg font-semibold">Question by question</h2>
-            <p class="mb-3 text-xs {{ $muted }}">In the order this candidate saw them. This page is for exam officers; it shows the answer key.</p>
+            <p class="mb-3 text-xs {{ $muted }}">In the order this {{ \App\Support\OrgType::person() }} saw them. Keep this page private; it shows the answer key.</p>
             <ol class="space-y-3">
                 @foreach ($questions as $aq)
                     @php
                         $q = $aq->paperQuestion->question;
                         $opts = $q->options->keyBy('id');
-                        $picked = collect($aq->selected_option_ids ?? [])->map(fn ($id) => $opts[$id]->body ?? '?');
+                        $picked = collect($aq->selected_option_ids ?? [])->map(fn ($id) => isset($opts[$id]) ? $opts[$id]->label() : '?');
                         $fixed = $corrections[$q->id] ?? null; // a corrected key for this exam, if there is one
-                        $right = $fixed ? $q->options->whereIn('id', $fixed->new_option_ids)->pluck('body') : $q->options->where('is_correct', true)->pluck('body');
+                        $right = $fixed ? $q->options->whereIn('id', $fixed->new_option_ids)->map->label() : $q->options->where('is_correct', true)->map->label();
                     @endphp
-                    <li class="rounded-lg border p-3 {{ $aq->is_correct === true ? 'border-green-300 dark:border-green-700' : ($aq->is_correct === false ? 'border-red-300 dark:border-red-800' : 'border-slate-200 dark:border-slate-700') }}">
+                    <li class="rounded-lg border p-3 {{ $aq->is_correct === true ? 'border-emerald-300 dark:border-emerald-700' : ($aq->is_correct === false ? 'border-red-300 dark:border-red-800' : 'border-slate-200 dark:border-slate-700') }}">
                         <div class="flex items-start justify-between gap-3">
                             <div class="text-sm font-semibold">{{ $aq->position }}. {{ \Illuminate\Support\Str::limit($q->stem, 220) }}</div>
                             <div class="shrink-0 text-right text-xs">
-                                <b class="{{ $aq->is_correct === true ? 'text-green-700 dark:text-green-400' : ($aq->is_correct === false ? 'text-red-700 dark:text-red-400' : $muted) }}">{{ $num($aq->marks_awarded ?? 0) }} / {{ $num($aq->paperQuestion->marks) }}</b><br>
+                                <b class="{{ $aq->is_correct === true ? 'text-emerald-700 dark:text-emerald-400' : ($aq->is_correct === false ? 'text-red-700 dark:text-red-400' : $muted) }}">{{ $num($aq->marks_awarded ?? 0) }} / {{ $num($aq->paperQuestion->marks) }}</b><br>
                                 <span class="{{ $muted }}">{{ $statusLabels[$aq->status] ?? $aq->status }}</span>
                             </div>
                         </div>
                         <div class="mt-1 text-xs {{ $muted }}">{{ $aq->section?->title }}</div>
+                        <x-question-picture class="mt-2" size="sm" :src="\App\Support\QuestionImages::questionUrl($q)" />
                         <div class="mt-2 grid grid-cols-1 gap-1 text-sm sm:grid-cols-2">
                             <div><span class="text-xs {{ $muted }}">Chose:</span> {{ $picked->isEmpty() ? '—' : $picked->implode('; ') }}</div>
                             <div><span class="text-xs {{ $muted }}">Correct:</span> {{ $right->implode('; ') }} @if ($fixed)<span class="chip chip-warn ml-1">key corrected</span>@endif</div>
@@ -93,14 +97,17 @@
             <dl class="space-y-1 text-sm">
                 <div class="flex justify-between gap-3"><dt class="{{ $muted }}">Score from the answers</dt><dd class="font-semibold tabular-nums">{{ $num($result->rawMarks()) }}</dd></div>
                 <div class="flex justify-between gap-3"><dt class="{{ $muted }}">Penalty</dt><dd class="font-semibold tabular-nums">{{ $result->penalty_waived ? 'waived' : '−'.$num($result->penaltyApplied()) }}</dd></div>
+                @if ($result->deductionApplied() > 0)
+                    <div class="flex justify-between gap-3"><dt class="{{ $muted }}">Taken off by staff</dt><dd class="font-semibold tabular-nums">−{{ $num($result->deductionApplied()) }}</dd></div>
+                @endif
                 <div class="flex justify-between gap-3 border-t border-slate-200 pt-1 dark:border-slate-700"><dt class="font-semibold">Final score</dt><dd class="font-bold tabular-nums">{{ $num($result->total_marks) }}</dd></div>
             </dl>
             <p class="mt-3 text-sm">{{ $result->penaltyReason() }}</p>
 
             @if ($result->penalty_waived)
                 <p class="mt-3 rounded-lg bg-slate-100 px-3 py-2 text-sm dark:bg-slate-900">Waived by {{ $result->penaltyWaivedBy?->name ?? 'unknown' }} on {{ $result->penalty_waived_at?->format('j M Y, g:i A') }}: {{ $result->penalty_waiver_reason }}</p>
-            @else
-                <form method="POST" action="{{ route('results.penalty.waive', $result) }}" class="mt-4" onsubmit="return confirm('Waive this penalty? The total goes back to the score from the answers.')">
+            @elseif (auth()->user()->hasRight(\App\Enums\StaffRight::ManageResults))
+                <form method="POST" action="{{ route('results.penalty.waive', $result) }}" class="mt-4" data-confirm="Waive this penalty? The marks it took off go back on the total.">
                     @csrf
                     <label for="waive-reason" class="mb-1 block text-sm font-semibold">Reason for waiving</label>
                     <textarea id="waive-reason" name="reason" rows="2" required maxlength="1000" placeholder="For example: power cut in hall B, confirmed by the invigilator" class="field"></textarea>
@@ -111,27 +118,8 @@
         </section>
     @endif
 
-    <aside class="{{ $card }}">
-        <h2 class="mb-2 text-lg font-semibold">Activity</h2>
-        @if (count($absences))
-            <h3 class="mb-1 text-sm font-semibold">Time away from the tab <span class="font-normal {{ $muted }}">(timed by the server)</span></h3>
-            <ul class="mb-4 space-y-1 text-sm">
-                @foreach ($absences as $a)
-                    <li class="flex justify-between gap-3"><span>{{ $a['from']->format('g:i:s A') }}</span><span class="tabular-nums {{ ($result?->penalty_rule && $a['seconds'] > $result->penalty_rule['allowed_seconds']) ? 'font-bold text-amber-700 dark:text-amber-400' : $muted }}">{{ $a['seconds'] }}s</span></li>
-                @endforeach
-            </ul>
-        @endif
-        @if ($events->isEmpty())
-            <p class="text-sm {{ $muted }}">Nothing recorded.</p>
-        @else
-            <ul class="space-y-1.5 text-sm">
-                @foreach ($events as $e)
-                    <li class="flex justify-between gap-3"><span>{{ str_replace('_', ' ', $e->event_type) }}</span><span class="{{ $muted }}">{{ $e->created_at->format('g:i:s A') }}</span></li>
-                @endforeach
-            </ul>
-        @endif
-        <p class="mt-3 text-xs {{ $muted }}">Leaving the tab is recorded for review. It changes a score only through a tab-away penalty, shown above when there is one.</p>
-    </aside>
+    @include('results.partials.deductions', ['result' => $result])
+    @include('results.partials.activity', ['photoRoute' => 'invigilator.snapshot', 'soundRoute' => 'invigilator.sound-clip'])
     </div>
 </div>
 @endsection

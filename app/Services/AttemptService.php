@@ -6,6 +6,8 @@ use App\Models\AnswerKeyCorrection;
 use App\Models\Attempt;
 use App\Models\AttemptEvent;
 use App\Models\AttemptQuestion;
+use App\Models\Exam;
+use App\Models\ExamPaper;
 use App\Models\ExamRegistration;
 use App\Models\Question;
 use App\Models\Result;
@@ -55,7 +57,17 @@ class AttemptService
             throw new \DomainException('The paper for your sitting is not ready yet. Please tell the invigilator.');
         }
 
-        $attempt = DB::transaction(function () use ($registration, $paper, $request, $token) {
+        $attempt = $this->createAttempt($registration, $paper, $request, $token);
+
+        $request->session()->put('attempt_token', $token);
+
+        return $attempt;
+    }
+
+    /** The attempt and its questions, in the order this candidate sees them. */
+    private function createAttempt(ExamRegistration $registration, ExamPaper $paper, Request $request, string $token): Attempt
+    {
+        return DB::transaction(function () use ($registration, $paper, $request, $token) {
             $exam = $registration->exam()->with('sections')->first();
             $multiplier = (float) ($registration->extra_time_multiplier ?: 1);
 
@@ -65,6 +77,8 @@ class AttemptService
                 'attempt_no' => 1,
                 'status' => 'in_progress',
                 'started_at' => now(),
+                // Free movement starts on the first question; the clock starts when the candidate begins
+                'current_position' => $exam->allowsMovingFreely() ? 1 : 0,
             ] + $this->clientDetails($request, $token));
 
             $byQuestion = $paper->questions()->with('question.options')->get()->groupBy('exam_section_id');
@@ -92,10 +106,6 @@ class AttemptService
 
             return $attempt;
         });
-
-        $request->session()->put('attempt_token', $token);
-
-        return $attempt;
     }
 
     /** Only the most recent sign-in may continue the exam. */
@@ -112,12 +122,34 @@ class AttemptService
         return (bool) $attempt->registration->examSession?->paused_at;
     }
 
-    /** The question the candidate is on. Closes any that ran out of time, and finishes the exam when none are left. */
+    public function exam(Attempt $attempt): Exam
+    {
+        return $attempt->loadMissing('registration.exam')->registration->exam;
+    }
+
+    /**
+     * The question the candidate is on. Closes any that ran out of time, and finishes the exam when none are left,
+     * or, with one time limit for the whole exam, when that has run out.
+     */
     public function current(Attempt $attempt): ?AttemptQuestion
     {
+        $exam = $this->exam($attempt);
+
         // While the sitting is paused nothing runs out: the deadlines are moved when it resumes
         if (! $this->isPaused($attempt)) {
+            if ($exam->isWholeExamTimed() && $this->examTimeIsUp($attempt)) {
+                $this->finish($attempt, 'time_expired');
+
+                return null;
+            }
+
             $this->closeExpired($attempt);
+        }
+
+        // Moving freely: whichever question the candidate went to. Nothing closes until they finish.
+        if ($exam->allowsMovingFreely()) {
+            return $attempt->questions()->where('position', max(1, $attempt->current_position))->first()
+                ?? $attempt->questions()->first();
         }
 
         $next = $attempt->questions()->where('status', 'pending')->first();
@@ -139,6 +171,44 @@ class AttemptService
             ->each(fn ($aq) => $this->close($aq, 'timeout'));
     }
 
+    // ---- One time limit for the whole exam ----
+
+    /** Start the exam's clock, once. The extra-time allowance stretches it. */
+    public function startClock(Attempt $attempt): void
+    {
+        if ($attempt->deadline_at) {
+            return;
+        }
+
+        $multiplier = (float) ($attempt->registration->extra_time_multiplier ?: 1);
+        $attempt->update(['deadline_at' => now()->addSeconds((int) round($this->exam($attempt)->totalSeconds() * $multiplier))]);
+    }
+
+    public function examRemainingMs(Attempt $attempt): int
+    {
+        if (! $attempt->deadline_at) {
+            $multiplier = (float) ($attempt->registration->extra_time_multiplier ?: 1);
+
+            return (int) round($this->exam($attempt)->totalSeconds() * $multiplier) * 1000;
+        }
+
+        return max(0, (int) ($attempt->deadline_at->getPreciseTimestamp(3) - now()->getPreciseTimestamp(3)));
+    }
+
+    /** Past the deadline, and past the allowance for a slow connection too, so a last answer on its way still counts. */
+    public function examTimeIsUp(Attempt $attempt): bool
+    {
+        return $attempt->deadline_at !== null
+            && now()->gt($attempt->deadline_at->copy()->addSeconds(Settings::int('exam.timer_grace_seconds')));
+    }
+
+    /** Moving freely: go to another question. */
+    public function moveTo(Attempt $attempt, int $position): void
+    {
+        $position = max(1, min($position, $attempt->questions()->count()));
+        $attempt->update(['current_position' => $position]);
+    }
+
     /** Start the clock on a question. */
     public function serve(AttemptQuestion $aq): void
     {
@@ -156,6 +226,12 @@ class AttemptService
 
     public function isOpenForAnswer(AttemptQuestion $aq): bool
     {
+        $attempt = $aq->attempt;
+
+        if ($this->exam($attempt)->isWholeExamTimed()) {
+            return $aq->status === 'pending' && $attempt->status === 'in_progress' && $attempt->deadline_at !== null && ! $this->examTimeIsUp($attempt);
+        }
+
         return $aq->status === 'pending'
             && $aq->deadline_at
             && now()->lte($aq->deadline_at->copy()->addSeconds(Settings::int('exam.timer_grace_seconds')));
@@ -178,7 +254,8 @@ class AttemptService
             'marks_awarded' => $marks,
         ]);
 
-        if ($reason === 'timeout') {
+        // Only a question's own timer is worth an event; the whole exam's running out is recorded once, on submission
+        if ($reason === 'timeout' && $aq->deadline_at !== null) {
             $this->event($aq->attempt, 'question_timed_out', null, ['position' => $aq->position]);
         }
     }
@@ -190,9 +267,13 @@ class AttemptService
         }
 
         DB::transaction(function () use ($attempt, $reason) {
+            // With one time limit, what was still open when it ran out is closed as timed out, so time given
+            // back afterwards knows what to reopen. Saved answers count either way.
+            $closeAs = $reason === 'time_expired' && $this->exam($attempt)->isWholeExamTimed() ? 'timeout' : 'manual';
+
             foreach ($attempt->questions()->where('status', 'pending')->get() as $aq) {
                 $aq->setRelation('attempt', $attempt);
-                $this->close($aq, 'manual');
+                $this->close($aq, $closeAs);
             }
 
             $attempt->update(['status' => 'submitted', 'submitted_at' => now(), 'submit_reason' => $reason]);
@@ -363,7 +444,10 @@ class AttemptService
         $rule = $existing ? $existing->penalty_rule : TabAwayService::currentRule();
         ['marks' => $penalty, 'absences' => $absences] = $this->tabAway->penaltyFor($attempt, $rule);
 
-        $total = $existing?->penalty_waived ? $raw : max(0.0, round($raw - $penalty, 2));
+        // Marks staff took off by hand stay off however often the result is worked out again
+        $deducted = $existing ? (float) $existing->deductions()->inForce()->sum('marks') : 0.0;
+
+        $total = max(0.0, round($raw - ($existing?->penalty_waived ? 0.0 : $penalty) - $deducted, 2));
         $percentage = $max > 0 ? round($total / $max * 100, 2) : 0.0;
         $passMark = (float) $exam->pass_mark;
         $passed = $exam->pass_mark_type === 'percentage' ? $percentage >= $passMark : $total >= $passMark;

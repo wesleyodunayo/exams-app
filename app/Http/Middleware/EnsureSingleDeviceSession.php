@@ -12,7 +12,7 @@ class EnsureSingleDeviceSession
 {
     public function handle(Request $request, Closure $next): Response
     {
-        foreach (['web', 'applicant'] as $guardName) {
+        foreach (['web', 'applicant', 'prep'] as $guardName) {
             $guard = Auth::guard($guardName);
             $user = $guard->user();
 
@@ -42,8 +42,12 @@ class EnsureSingleDeviceSession
                 'intern.register.store',
                 'candidate.login',
                 'candidate.login.store',
+                'prep.login',
+                'prep.login.store',
+                'prep.join',
+                'prep.join.store',
             )) {
-                return redirect()->route($guardName === 'applicant' ? 'intern.login' : 'login');
+                return redirect()->route(['applicant' => 'intern.login', 'prep' => 'prep.login'][$guardName] ?? 'login');
             }
 
             break;

@@ -125,6 +125,17 @@ it('gives the template an email on both sample rows', function () {
     }
 });
 
+it('imports a list made from the template, with its candidate_id and group columns', function () {
+    $exam = emlExam();
+    $csv = $this->actingAs(emlUser())->get(route('officer.exams.candidates.template', $exam))->streamedContent();
+
+    emlImport($exam, UploadedFile::fake()->createWithContent('list.csv', $csv))
+        ->assertSessionHas('status')->assertSessionMissing('import_errors');
+
+    expect(StaffCandidate::orderBy('file_number')->pluck('cadre', 'file_number')->all())
+        ->toBe(['C/0001' => 'Nursing Officer I', 'C/0002' => 'Nursing Officer I']);
+});
+
 // ---- Adding one candidate ----
 
 it('requires an email when adding a new candidate by file number', function () {

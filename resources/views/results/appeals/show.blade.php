@@ -10,11 +10,11 @@
 @endphp
 
 @section('content')
-<x-page-head :title="$appeal->reference" :subtitle="($candidate?->full_name ?? 'Candidate').' · '.$exam->title" :back="route('appeals.index')" back-label="Remarks">
+<x-page-head :title="$appeal->reference" :subtitle="($candidate?->full_name ?? ucfirst(\App\Support\OrgType::person())).' · '.$exam->title" :back="route('appeals.index')" back-label="Remarks">
     <x-slot:badge><span class="chip {{ $chip[$appeal->status] ?? 'chip-neutral' }}">{{ $appeal->statusLabel() }}</span></x-slot:badge>
     <x-slot:actions>
-        @if ($attempt)<a href="{{ route('results.attempts.show', $attempt) }}" class="btn btn-neutral btn-sm">Review the attempt</a>@endif
-        <a href="{{ route('registrations.history', $registration) }}" class="btn btn-neutral btn-sm">Candidate history</a>
+        @if ($attempt && auth()->user()->hasAnyRight(\App\Enums\StaffRight::ManageResults, \App\Enums\StaffRight::DeductMarks))<a href="{{ route('results.attempts.show', $attempt) }}" class="btn btn-neutral btn-sm">Review the attempt</a>@endif
+        <a href="{{ route('registrations.history', $registration) }}" class="btn btn-neutral btn-sm">{{ ucfirst(\App\Support\OrgType::person()) }} history</a>
     </x-slot:actions>
 </x-page-head>
 
@@ -26,7 +26,7 @@
             <p class="mt-2 whitespace-pre-line text-sm">{{ $appeal->details }}</p>
             <p class="mt-3 text-xs {{ $muted }}">
                 Sent {{ $appeal->submitted_at->format('j M Y, g:i A') }}
-                @if ($appeal->raised_via === 'office') · logged by {{ $appeal->raiser?->name ?? 'the exam office' }}@else · by the candidate @endif
+                @if ($appeal->raised_via === 'office') · logged by {{ $appeal->raiser?->name ?? 'the exam office' }}@else · by the {{ \App\Support\OrgType::person() }} @endif
                 · {{ $candidate?->file_number ?? $candidate?->application_number }}
             </p>
         </section>
@@ -41,7 +41,7 @@
                     @endforeach
                 </dl>
             @else
-                <p class="text-sm {{ $muted }}">There is no submitted attempt for this candidate.</p>
+                <p class="text-sm {{ $muted }}">There is no submitted attempt for this {{ \App\Support\OrgType::person() }}.</p>
             @endif
         </section>
 
@@ -70,7 +70,7 @@
                 <h2 class="font-display text-xl font-bold">Decision</h2>
                 <p class="mt-3"><span class="chip {{ $appeal->outcome === 'result_corrected' ? 'chip-good' : 'chip-neutral' }}">{{ $appeal->outcomeLabel() }}</span></p>
                 <p class="mt-3 whitespace-pre-line text-sm">{{ $appeal->decision_note }}</p>
-                <p class="mt-3 text-xs {{ $muted }}">{{ $appeal->decider?->name }} · {{ $appeal->decided_at->format('j M Y, g:i A') }}. The candidate reads the note with their result.</p>
+                <p class="mt-3 text-xs {{ $muted }}">{{ $appeal->decider?->name }} · {{ $appeal->decided_at->format('j M Y, g:i A') }}. The {{ \App\Support\OrgType::person() }} reads the note with their result.</p>
             </section>
         @elseif ($canAct)
             <section class="panel">
@@ -82,9 +82,11 @@
                     <p class="mb-3 mt-2 text-sm text-slate-600 dark:text-slate-300">Checking since {{ $appeal->review_started_at->format('j M, g:i A') }}{{ $appeal->reviewer ? ' by '.$appeal->reviewer->name : '' }}.</p>
                     <div class="space-y-2">
                         @if ($attempt)
-                            <form method="POST" action="{{ route('appeals.rescore', $appeal) }}" onsubmit="return confirm('Mark this attempt again from the saved answers? The candidate\'s answers are not changed.')">@csrf<button type="submit" class="btn btn-neutral w-full">Mark attempt again</button></form>
+                            <form method="POST" action="{{ route('appeals.rescore', $appeal) }}" data-confirm="Mark this attempt again from the saved answers? The {{ \App\Support\OrgType::person() }}'s answers are not changed.">@csrf<button type="submit" class="btn btn-neutral w-full">Mark attempt again</button></form>
                         @endif
+                        @if (auth()->user()->hasRight(\App\Enums\StaffRight::ManageResults))
                         <a href="{{ route('results.exams.keycorrection', ['exam' => $exam, 'appeal' => $appeal->id]) }}" class="btn btn-neutral w-full">Correct an answer key</a>
+                        @endif
                     </div>
                 @endif
             </section>
@@ -101,11 +103,11 @@
                         @endforeach
                     </fieldset>
                     <div>
-                        <label for="decision_note" class="field-label">Note for the candidate</label>
+                        <label for="decision_note" class="field-label">Note for the {{ \App\Support\OrgType::person() }}</label>
                         <textarea id="decision_note" name="decision_note" rows="5" maxlength="2000" required class="field">{{ old('decision_note') }}</textarea>
-                        <p class="field-hint">The candidate reads this. Do not put marks or ranks in it. At least 10 characters.</p>
+                        <p class="field-hint">The {{ \App\Support\OrgType::person() }} reads this. Do not put marks or ranks in it. At least 10 characters.</p>
                     </div>
-                    <button type="submit" class="btn btn-primary w-full" onclick="return confirm('Record this decision? It cannot be changed afterwards.')">Record the decision</button>
+                    <button type="submit" class="btn btn-primary w-full" data-confirm="Record this decision? It cannot be changed afterwards.">Record the decision</button>
                 </form>
             </section>
         @else

@@ -31,6 +31,11 @@ class EnsureMailEnabled
                 ->with('status', 'Emailed codes are not available right now. If you lost your PIN, please contact the exam office.');
         }
 
+        if (str_starts_with($route, 'prep.')) {
+            return redirect()->route('prep.login')
+                ->with('status', 'We cannot send emails right now. Ask the centre that gave you your code to set a new password.');
+        }
+
         if (str_starts_with($route, 'intern.')) {
             return redirect()->route('intern.verify')
                 ->with('status', 'We cannot send emails right now. The exam office will confirm your email address for you.');

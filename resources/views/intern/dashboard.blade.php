@@ -5,7 +5,7 @@
 @php
     $card = 'panel';
     $badge = match ($applicant->status) {
-        'approved' => 'bg-green-100 text-green-800 dark:bg-green-950 dark:text-green-300',
+        'approved' => 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300',
         'rejected' => 'bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300',
         'returned' => 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300',
         default => 'bg-slate-100 text-slate-700 dark:bg-slate-700 dark:text-slate-200',

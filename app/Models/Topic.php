@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -19,6 +20,16 @@ class Topic extends Model
     public function questions(): HasMany
     {
         return $this->hasMany(Question::class);
+    }
+
+    /**
+     * The topics a person may file questions under.
+     *
+     * @return Collection<int, self>
+     */
+    public static function choicesFor(User $user): Collection
+    {
+        return self::with('category')->orderBy('name')->get();
     }
 
     public function displayScope(): string

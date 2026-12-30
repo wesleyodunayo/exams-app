@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Support\CandidateResults;
+use App\Support\OrgType;
 use App\Support\Settings;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -137,7 +138,7 @@ class Appeal extends Model
 
         $visible = CandidateResults::forRegistrations([$registrationId])->contains(fn (Result $r) => $r->id === $result->id);
         if (! $visible) {
-            return 'This result is not open to candidates, so it cannot be questioned yet.';
+            return 'This result is not open to '.OrgType::people().', so it cannot be questioned yet.';
         }
 
         $window = Settings::int('appeals.window_days');

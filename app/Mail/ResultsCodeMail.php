@@ -2,6 +2,7 @@
 
 namespace App\Mail;
 
+use App\Support\Branding;
 use Illuminate\Mail\Mailable;
 use Illuminate\Mail\Mailables\Content;
 use Illuminate\Mail\Mailables\Envelope;
@@ -12,7 +13,7 @@ class ResultsCodeMail extends Mailable
 
     public function envelope(): Envelope
     {
-        return new Envelope(subject: 'Your ExamSphere results code');
+        return new Envelope(subject: 'Your '.Branding::current()->name().' results code');
     }
 
     public function content(): Content

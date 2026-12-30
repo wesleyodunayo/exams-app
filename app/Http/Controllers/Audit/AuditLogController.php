@@ -8,9 +8,10 @@ use App\Models\Exam;
 use App\Models\User;
 use App\Support\Audit;
 use App\Support\AuditCatalog;
+use App\Support\Spreadsheet;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
-use Symfony\Component\HttpFoundation\StreamedResponse;
+use Symfony\Component\HttpFoundation\Response;
 
 class AuditLogController extends Controller
 {
@@ -32,36 +33,27 @@ class AuditLogController extends Controller
         ]);
     }
 
-    public function export(Request $request): StreamedResponse
+    public function export(Request $request): Response
     {
         $filters = $this->filters($request);
 
         Audit::record('audit.export', 'accounts', 'Exported the audit log', ['meta' => ['filters' => array_filter($filters)]]);
 
-        $name = 'audit-log-'.now()->format('Y-m-d-Hi').'.csv';
+        $lines = AuditLog::filter($filters)->orderByDesc('id')->limit(self::EXPORT_LIMIT)->lazyById(500)
+            ->map(fn (AuditLog $l) => [
+                $l->created_at->format('Y-m-d H:i:s'),
+                $l->actor_name ?? 'System or signed out',
+                $l->actor_role,
+                $l->categoryLabel(),
+                $l->summary,
+                $l->subject_label,
+                $l->exam_id,
+                $l->reason,
+                $l->meta ? json_encode($l->meta, JSON_UNESCAPED_UNICODE) : '',
+                $l->ip_address,
+            ]);
 
-        return response()->streamDownload(function () use ($filters) {
-            $out = fopen('php://output', 'w');
-            fwrite($out, "\xEF\xBB\xBF"); // so Excel reads the characters correctly
-            fputcsv($out, ['When', 'Person', 'Role', 'Area', 'What happened', 'About', 'Exam', 'Reason', 'Details', 'IP address']);
-
-            AuditLog::filter($filters)->orderByDesc('id')->limit(self::EXPORT_LIMIT)->lazyById(500)->each(function (AuditLog $l) use ($out) {
-                fputcsv($out, [
-                    $l->created_at->format('Y-m-d H:i:s'),
-                    $l->actor_name ?? 'System or signed out',
-                    $l->actor_role,
-                    $l->categoryLabel(),
-                    $l->summary,
-                    $l->subject_label,
-                    $l->exam_id,
-                    $l->reason,
-                    $l->meta ? json_encode($l->meta, JSON_UNESCAPED_UNICODE) : '',
-                    $l->ip_address,
-                ]);
-            });
-
-            fclose($out);
-        }, $name, ['Content-Type' => 'text/csv; charset=UTF-8']);
+        return Spreadsheet::download('audit-log-'.now()->format('Y-m-d-Hi'), ['When', 'Person', 'Role', 'Area', 'What happened', 'About', 'Exam', 'Reason', 'Details', 'IP address'], $lines, Spreadsheet::format($request->query('format')));
     }
 
     /** @return array<string, mixed> */

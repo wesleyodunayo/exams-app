@@ -33,7 +33,7 @@ class RecordStaffActivity
         ExamCategory::class, Intake::class, Applicant::class, SectionTopicBlueprint::class,
     ];
 
-    private const IGNORED_ATTRIBUTES = ['updated_at', 'created_at', 'password', 'remember_token', 'pin_hash', 'email_otp_hash', 'email_otp_expires_at', 'email_otp_sent_at', 'email_otp_attempts'];
+    private const IGNORED_ATTRIBUTES = ['updated_at', 'created_at', 'password', 'remember_token', 'two_factor_secret', 'two_factor_recovery_codes', 'pin_hash', 'email_otp_hash', 'email_otp_expires_at', 'email_otp_sent_at', 'email_otp_attempts'];
 
     public function handle(Request $request, Closure $next): Response
     {

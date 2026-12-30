@@ -9,6 +9,7 @@ use App\Models\Result;
 use App\Models\User;
 use App\Support\Audit;
 use App\Support\MailGate;
+use App\Support\OrgType;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Throwable;
@@ -56,7 +57,7 @@ class AppealService
         });
 
         $this->audit('appeal.opened', $appeal, $via === 'office'
-            ? 'Logged a remark request for a candidate · '.$appeal->reference
+            ? 'Logged a remark request for '.OrgType::aPerson().' · '.$appeal->reference
             : 'Asked for a remark · '.$appeal->reference, [
                 'actor' => $by, 'meta' => ['category' => $category, 'via' => $via],
             ]);
@@ -100,7 +101,7 @@ class AppealService
 
         $attempt = $this->attempt($appeal);
         if (! $attempt) {
-            throw new \DomainException('This candidate has no submitted attempt to mark again.');
+            throw new \DomainException('This '.OrgType::person().' has no submitted attempt to mark again.');
         }
 
         $this->startReview($appeal, $by);
@@ -144,7 +145,7 @@ class AppealService
         }
 
         if (mb_strlen($note) < 10) {
-            throw new \DomainException('Write a note of at least 10 characters. The candidate reads it.');
+            throw new \DomainException('Write a note of at least 10 characters. The '.OrgType::person().' reads it.');
         }
 
         $this->startReview($appeal, $by);
@@ -198,7 +199,7 @@ class AppealService
 
         [$url, $howTo] = $registration->candidate_type === 'applicant'
             ? [route('intern.login'), 'Sign in to your internship application to read it.']
-            : [route('myresults.request'), 'Open the link and enter your file number with the PIN from your exam slip. If you lost the PIN, you can ask for a one-time code by email on the same page.'];
+            : [route('myresults.request'), 'Open the link and enter your '.OrgType::idWord().' with the PIN from your exam slip. If you lost the PIN, you can ask for a one-time code by email on the same page.'];
 
         try {
             Mail::to($candidate->email)->send(new AppealDecidedMail($candidate->first_name, $appeal->reference, $appeal->exam->title, $url, $howTo));

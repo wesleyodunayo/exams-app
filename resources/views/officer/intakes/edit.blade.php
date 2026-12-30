@@ -3,7 +3,7 @@
 @section('title', 'Edit registration window')
 
 @section('content')
-<x-page-head title="Edit registration window" subtitle="Moving the closing date later lets applicants keep editing, including those you returned for correction." :back="route('officer.intakes.index')" back-label="Registration windows" />
+<x-page-head title="Edit registration window" :subtitle="\App\Support\OrgType::caption('intake_edit')" :back="route('officer.intakes.index')" back-label="Registration windows" />
 
 <div class="max-w-md">
     <div class="panel">

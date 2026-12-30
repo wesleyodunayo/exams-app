@@ -9,9 +9,9 @@
 
 @section('content')
 <h1 class="text-3xl">Enter your code</h1>
-<p class="mt-2 text-slate-600 dark:text-slate-300">File number <b>{{ $file }}</b>. The code lasts 15 minutes and works once.</p>
+<p class="mt-2 text-slate-600 dark:text-slate-300">{{ ucfirst(\App\Support\OrgType::idWord()) }} <b>{{ $file }}</b>. The code lasts 15 minutes and works once.</p>
 
-@if (session('status'))<div class="mt-5 rounded-lg border border-green-300 bg-green-50 px-3.5 py-2.5 text-sm text-green-900 dark:border-green-700 dark:bg-green-950 dark:text-green-200" role="status">{{ session('status') }}</div>@endif
+@if (session('status'))<div class="mt-5 rounded-lg border border-emerald-300 bg-emerald-50 px-3.5 py-2.5 text-sm text-emerald-900 dark:border-emerald-700 dark:bg-emerald-950 dark:text-emerald-200" role="status">{{ session('status') }}</div>@endif
 @if ($errors->any())<div class="alert-error" role="alert">{{ $errors->first() }}</div>@endif
 
 <form method="POST" action="{{ route('myresults.verify.store') }}" autocomplete="off">
@@ -23,6 +23,6 @@
 
 <div class="mt-8 space-y-2 border-t border-slate-200 pt-5 text-sm text-slate-600 dark:border-slate-700 dark:text-slate-300">
     <p>No email? Check your spam folder first. If it still does not come, the exam office may not have your email address: ask them for a printed result slip.</p>
-    <p><a href="{{ route('myresults.email') }}" class="font-semibold text-blue-700 hover:underline dark:text-blue-300">Use a different file number or send a new code</a></p>
+    <p><a href="{{ route('myresults.email') }}" class="font-semibold text-blue-700 hover:underline dark:text-blue-300">Use a different {{ \App\Support\OrgType::idWord() }} or send a new code</a></p>
 </div>
 @endsection

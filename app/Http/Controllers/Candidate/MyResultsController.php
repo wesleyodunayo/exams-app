@@ -1,4 +1,6 @@
-<?php declare(strict_types=1);
+<?php
+
+declare(strict_types=1);
 
 namespace App\Http\Controllers\Candidate;
 
@@ -9,6 +11,9 @@ use App\Models\StaffCandidate;
 use App\Models\StaffResultCode;
 use App\Support\Audit;
 use App\Support\CandidateResults;
+use App\Support\OrgType;
+use App\Support\ResultSlipPdf;
+use App\Support\Settings;
 use App\Support\SingleDeviceSession;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -28,7 +33,9 @@ use Illuminate\View\View;
 class MyResultsController extends Controller
 {
     private const SESSION = 'my_results';
+
     private const FILE = 'my_results_file';
+
     private const MAX_WRONG_CODES = 5;
 
     private const IP_TRIES = 15;          // wrong or unknown tries per computer in ten minutes
@@ -60,11 +67,11 @@ class MyResultsController extends Controller
         $perNumber = 'myresults-pin-num:'.$number;
         $perDay = 'myresults-pin-day:'.$number;
 
-        if (RateLimiter::tooManyAttempts($perDay, \App\Support\Settings::int('results.pin_tries_per_day'))) {
+        if (RateLimiter::tooManyAttempts($perDay, Settings::int('results.pin_tries_per_day'))) {
             throw ValidationException::withMessages(['pin' => 'Too many tries today. Ask the exam office, or ask for an email code instead.']);
         }
 
-        if (RateLimiter::tooManyAttempts($ip, self::IP_TRIES) || RateLimiter::tooManyAttempts($perNumber, \App\Support\Settings::int('results.pin_tries'))) {
+        if (RateLimiter::tooManyAttempts($ip, self::IP_TRIES) || RateLimiter::tooManyAttempts($perNumber, Settings::int('results.pin_tries'))) {
             throw ValidationException::withMessages(['pin' => 'Too many tries. Please wait a while, or ask for an email code instead.']);
         }
 
@@ -77,12 +84,12 @@ class MyResultsController extends Controller
 
         if (! $match) {
             RateLimiter::hit($ip, 600);
-            RateLimiter::hit($perNumber, \App\Support\Settings::int('results.pin_lock_minutes') * 60);
+            RateLimiter::hit($perNumber, Settings::int('results.pin_lock_minutes') * 60);
             RateLimiter::hit($perDay, 86400);
 
             // Only a real number is worth a line in the audit log; junk numbers would flood it.
-            if ($registrations->isNotEmpty() && RateLimiter::attempts($perNumber) === \App\Support\Settings::int('results.pin_tries')) {
-                Audit::record('candidate.results_pin_locked', 'results', 'Results locked for '.\App\Support\Settings::int('results.pin_lock_minutes').' minutes after wrong PINs · '.$number, [
+            if ($registrations->isNotEmpty() && RateLimiter::attempts($perNumber) === Settings::int('results.pin_tries')) {
+                Audit::record('candidate.results_pin_locked', 'results', 'Results locked for '.Settings::int('results.pin_lock_minutes').' minutes after wrong PINs · '.$number, [
                     'actor' => null, 'subject_type' => 'registration', 'subject_id' => $registrations->first()->id, 'subject_label' => $number,
                 ]);
             }
@@ -123,7 +130,7 @@ class MyResultsController extends Controller
 
         $request->session()->put(self::FILE, $file);
 
-        return redirect()->route('myresults.verify')->with('status', 'If results are available for that file number and an email address is on record, we have sent a 6-digit code to it.');
+        return redirect()->route('myresults.verify')->with('status', 'If results are available for that '.OrgType::idWord().' and an email address is on record, we have sent a 6-digit code to it.');
     }
 
     public function verifyForm(Request $request): View|RedirectResponse
@@ -172,7 +179,7 @@ class MyResultsController extends Controller
         $code->update(['used_at' => now()]);
         $request->session()->forget(self::FILE);
 
-        $ids = \App\Models\ExamRegistration::where('candidate_type', 'staff')->where('candidate_id', $candidate->id)->pluck('id')->all();
+        $ids = ExamRegistration::where('candidate_type', 'staff')->where('candidate_id', $candidate->id)->pluck('id')->all();
         $this->open($request, $ids, 'email');
 
         return redirect()->route('myresults.show');
@@ -204,6 +211,29 @@ class MyResultsController extends Controller
             ->header('Cache-Control', 'no-store, private'); // the back button must not bring results back after sign-out
     }
 
+    /** The candidate's own result slip as a PDF, for one of the results they may read now. */
+    public function slip(Request $request, int $result): Response|RedirectResponse
+    {
+        $held = $this->held($request);
+
+        if (! $held) {
+            return redirect()->route('myresults.request')->with('status', 'Your session ended. Enter your number and PIN again to see your results.');
+        }
+
+        $found = CandidateResults::forRegistrations($held['ids'])->firstWhere('id', $result);
+        abort_if($found === null, 404);
+
+        $candidate = $found->registration->candidate;
+        $number = $candidate?->file_number ?? $candidate?->application_number ?? '';
+        $row = ['result' => $found, 'registration' => $found->registration, 'name' => $candidate?->full_name ?? '–', 'number' => $number, 'shortlisted' => (bool) $found->shortlisted];
+
+        return response(ResultSlipPdf::render($found->exam, collect([$row])), 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'attachment; filename="'.ResultSlipPdf::filename($found->exam, $number).'"',
+            'Cache-Control' => 'no-store, private',
+        ]);
+    }
+
     public function logout(Request $request): RedirectResponse
     {
         $request->session()->forget(self::SESSION);
@@ -224,7 +254,7 @@ class MyResultsController extends Controller
         $request->session()->put(self::SESSION, [
             'ids' => $registrationIds,
             'via' => $via,
-            'until' => now()->addMinutes(\App\Support\Settings::int('results.read_minutes'))->getTimestamp(),
+            'until' => now()->addMinutes(Settings::int('results.read_minutes'))->getTimestamp(),
         ]);
     }
 
@@ -265,11 +295,11 @@ class MyResultsController extends Controller
         $record = StaffResultCode::create([
             'staff_candidate_id' => $candidate->id,
             'code_hash' => Hash::make($code),
-            'expires_at' => now()->addMinutes(\App\Support\Settings::int('results.code_minutes')),
+            'expires_at' => now()->addMinutes(Settings::int('results.code_minutes')),
         ]);
 
         try {
-            Mail::to($candidate->email)->send(new ResultsCodeMail($candidate->first_name, $code, \App\Support\Settings::int('results.code_minutes')));
+            Mail::to($candidate->email)->send(new ResultsCodeMail($candidate->first_name, $code, Settings::int('results.code_minutes')));
         } catch (\Throwable $e) {
             // Log it for us, remove the code that can never be used, and keep the page's answer identical.
             report($e);

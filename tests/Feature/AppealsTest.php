@@ -272,7 +272,7 @@ it('emails only the people whose result changed, and never the result', function
     Mail::assertSent(ResultCorrectedMail::class, function ($m) {
         $html = $m->render();
 
-        return str_contains($html, 'ExamSphere') && ! str_contains($html, '75%') && ! str_contains($html, '/ 4');
+        return str_contains($html, config('app.name')) && ! str_contains($html, '75%') && ! str_contains($html, '/ 4');
     });
 });
 

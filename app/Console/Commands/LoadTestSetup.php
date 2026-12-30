@@ -19,7 +19,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 
 /**
- * Creates a throwaway sitting full of admitted candidates for tests/Load/exam-load-test.mjs, and removes it again.
+ * Creates a throwaway sitting full of admitted candidates for the k6 load test (tests/Load/exam-load-test.k6.js), and removes it again.
  *
  * Everything it makes is marked: the exam is titled "LOAD TEST", the category code is LOADTEST and
  * the candidates' file numbers are LT0001, LT0002, ... All of them share one PIN.
@@ -35,7 +35,8 @@ class LoadTestSetup extends Command
     protected $signature = 'exams:load-test
         {--candidates=100 : How many candidates to admit}
         {--questions=20 : Questions in the paper}
-        {--seconds=60 : Seconds allowed for each question}
+        {--seconds=60 : Seconds allowed for each question (with one time limit, the limit is all of them added up)}
+        {--movement=per_question : per_question, whole_forward or whole_free, as on the exam form}
         {--pin= : The PIN every candidate signs in with (6 digits; random if left out)}
         {--cleanup : Remove everything an earlier run created, instead of creating it}
         {--force : Allow running when APP_ENV is production}
@@ -72,6 +73,13 @@ class LoadTestSetup extends Command
         $questions = max(1, (int) $this->option('questions'));
         $seconds = max(10, (int) $this->option('seconds'));
         $pin = (string) ($this->option('pin') ?? str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT));
+        $movement = (string) $this->option('movement');
+
+        if (! array_key_exists($movement, Exam::MOVEMENT)) {
+            $this->error('The movement must be one of: '.implode(', ', array_keys(Exam::MOVEMENT)).'.');
+
+            return self::FAILURE;
+        }
 
         if (! preg_match('/^\d{6}$/', $pin)) {
             $this->error('The PIN must be exactly 6 digits.');
@@ -79,13 +87,13 @@ class LoadTestSetup extends Command
             return self::FAILURE;
         }
 
-        DB::transaction(fn () => $this->create($candidates, $questions, $seconds, $pin));
+        DB::transaction(fn () => $this->create($candidates, $questions, $seconds, $pin, $movement));
 
-        $this->info("Created a load test sitting: {$candidates} candidates, {$questions} questions of {$seconds} seconds each.");
+        $this->info("Created a load test sitting: {$candidates} candidates, {$questions} questions, ".Exam::MOVEMENT[$movement][2].'.');
         $this->line('Candidates: '.self::number(1).' to '.self::number($candidates).", all with PIN {$pin}");
         $this->newLine();
-        $this->line('Now run, from your own computer:');
-        $this->line('  node tests/Load/exam-load-test.mjs --url='.rtrim(config('app.url'), '/')." --candidates={$candidates} --pin={$pin}");
+        $this->line('Now run, from your own computer (k6 from https://k6.io):');
+        $this->line('  k6 run -e URL='.$this->siteAddress()." -e CANDIDATES={$candidates} -e PIN={$pin} tests/Load/exam-load-test.k6.js");
         $this->line('Remove it afterwards with: php artisan exams:load-test --cleanup');
 
         return self::SUCCESS;
@@ -136,18 +144,26 @@ class LoadTestSetup extends Command
         return self::SUCCESS;
     }
 
+    /** Where candidates reach this site. */
+    private function siteAddress(): string
+    {
+        return rtrim((string) config('app.url'), '/');
+    }
+
     /** LT0001, LT0002, ... */
     public static function number(int $i): string
     {
         return self::NUMBER_PREFIX.str_pad((string) $i, 4, '0', STR_PAD_LEFT);
     }
 
-    private function create(int $candidates, int $questions, int $seconds, string $pin): void
+    private function create(int $candidates, int $questions, int $seconds, string $pin, string $movement = 'per_question'): void
     {
         $category = ExamCategory::create(['kind' => 'staff_cadre', 'name' => 'Load test', 'code' => self::CATEGORY_CODE]);
         $exam = Exam::create([
             'exam_category_id' => $category->id, 'title' => self::TITLE, 'cycle_year' => (int) now()->format('Y'),
             'paper_mode' => 'fixed_set', 'pass_mark' => 50, 'pass_mark_type' => 'percentage', 'status' => 'scheduled',
+            'timing' => Exam::MOVEMENT[$movement][0], 'forward_only' => Exam::MOVEMENT[$movement][1],
+            'duration_minutes' => Exam::MOVEMENT[$movement][0] === 'whole_exam' ? (int) ceil($questions * $seconds / 60) : null,
         ]);
         $section = ExamSection::create([
             'exam_id' => $exam->id, 'position' => 1, 'title' => 'Load test', 'question_count' => $questions,

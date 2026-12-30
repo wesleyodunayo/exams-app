@@ -24,6 +24,12 @@ class DocumentStorage
         return (string) config('filesystems.documents_disk', 'local');
     }
 
+    /** Whether files are kept away from this computer, as on the online site. */
+    public static function isInTheCloud(): bool
+    {
+        return config('filesystems.disks.'.self::name().'.driver') !== 'local';
+    }
+
     public static function disk(): FilesystemAdapter
     {
         /** @var FilesystemAdapter $disk */

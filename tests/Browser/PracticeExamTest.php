@@ -27,9 +27,11 @@ it('runs the practice exam on the real exam page, from start to the summary', fu
 
     expect($page->script('window.__examPage'))->toBe('same page');
 
-    $page->script('window.confirm = () => true');
+    // "Finish and submit the exam?" asks in the app's own box: say yes
     $page->click('60')->assertSee('Saved ✓')
         ->press('Finish exam')
+        ->assertSee('Finish and submit the exam?')
+        ->press('Submit')
         ->assertPathIs('/practice/finished')
         ->assertSee('You got 5 of 5 right')
         ->assertNoJavaScriptErrors();

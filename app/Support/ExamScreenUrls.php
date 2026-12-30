@@ -8,7 +8,7 @@ namespace App\Support;
  */
 final class ExamScreenUrls
 {
-    /** @return array{take: string, save: string, event: string, state: string, begin: string, next: string} */
+    /** @return array{take: string, save: string, event: string, state: string, begin: string, next: string, go: ?string, flag: ?string, finish: ?string} */
     public static function real(): array
     {
         return [
@@ -18,10 +18,13 @@ final class ExamScreenUrls
             'state' => route('candidate.exam.state'),
             'begin' => route('candidate.exam.section-begin'),
             'next' => route('candidate.exam.next'),
+            'go' => route('candidate.exam.go'),
+            'flag' => route('candidate.exam.flag'),
+            'finish' => route('candidate.exam.finish'),
         ];
     }
 
-    /** @return array{take: string, save: string, event: string, state: string, begin: string, next: string} */
+    /** @return array{take: string, save: string, event: string, state: string, begin: string, next: string, go: ?string, flag: ?string, finish: ?string} */
     public static function practice(): array
     {
         return [
@@ -31,6 +34,10 @@ final class ExamScreenUrls
             'state' => route('practice.state'),
             'begin' => route('practice.begin'),
             'next' => route('practice.next'),
+            // The practice exam has a timer on each question, so it never moves freely
+            'go' => null,
+            'flag' => null,
+            'finish' => null,
         ];
     }
 }

@@ -1,10 +1,10 @@
 @extends('layouts.guest')
 
-@section('title', 'Candidate sign-in')
+@section('title', ucfirst(\App\Support\OrgType::person()).' sign-in')
 
 @section('content')
 <h1 class="text-3xl">Exam sign-in</h1>
-<p class="mt-2 text-slate-600 dark:text-slate-300">Enter your file number (staff) or application number (interns), and the 6-digit PIN you were given at check-in.</p>
+<p class="mt-2 text-slate-600 dark:text-slate-300">Enter your {{ \App\Support\Settings::on('features.applicant_portal') ? \App\Support\OrgType::idWord().' or application number' : \App\Support\OrgType::idWord() }}, and the 6-digit PIN you were given at check-in.</p>
 
 @if ($errors->any())
     <div class="alert-error" role="alert">{{ $errors->first() }}</div>
@@ -13,7 +13,7 @@
 <form method="POST" action="{{ route('candidate.login.store') }}" id="login-form" autocomplete="off">
     @csrf
 
-    <label for="exam_number" class="field-label">File number or application number</label>
+    <label for="exam_number" class="field-label">{{ \App\Support\Settings::on('features.applicant_portal') ? ucfirst(\App\Support\OrgType::idWord()).' or application number' : ucfirst(\App\Support\OrgType::idWord()) }}</label>
     <input id="exam_number" name="exam_number" type="text" value="{{ old('exam_number') }}"
            required autofocus maxlength="30" autocomplete="off" autocapitalize="characters" spellcheck="false" class="field">
 

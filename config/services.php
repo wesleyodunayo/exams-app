@@ -35,4 +35,9 @@ return [
         ],
     ],
 
+    // Selling practice tests online (see App\Services\PracticeSales). Only the secret key is needed.
+    'paystack' => [
+        'secret_key' => env('PAYSTACK_SECRET_KEY'),
+        'url' => env('PAYSTACK_URL', 'https://api.paystack.co'),
+    ],
 ];

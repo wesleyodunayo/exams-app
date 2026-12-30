@@ -14,7 +14,7 @@ use Throwable;
 final class Audit
 {
     /** Never stored, wherever they appear. */
-    private const HIDDEN = ['password', 'password_confirmation', 'remember_token', 'pin', 'pin_hash', 'email_otp_hash', '_token', 'current_password'];
+    private const HIDDEN = ['password', 'password_confirmation', 'remember_token', 'two_factor_secret', 'two_factor_recovery_codes', 'two_step_password', 'recovery_code', 'pin', 'pin_hash', 'email_otp_hash', '_token', 'current_password'];
 
     /**
      * @param  array{actor?: ?User, subject_type?: ?string, subject_id?: ?int, subject_label?: ?string, exam_id?: ?int, reason?: ?string, meta?: ?array, ip?: ?string}  $o

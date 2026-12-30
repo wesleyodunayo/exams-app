@@ -14,12 +14,12 @@
         @if ($exam->top_n && $result->shortlisted)<span class="chip chip-info">Shortlisted</span>@endif
     </div>
 
-    <div class="mt-4 flex items-center gap-4 rounded-xl p-4 {{ $result->passed ? 'bg-green-50 dark:bg-green-950' : 'bg-red-50 dark:bg-red-950' }}">
-        <span class="grid h-12 w-12 shrink-0 place-items-center rounded-full text-white {{ $result->passed ? 'bg-green-700' : 'bg-red-700' }}" aria-hidden="true">
+    <div class="mt-4 flex items-center gap-4 rounded-xl p-4 {{ $result->passed ? 'bg-emerald-50 dark:bg-emerald-950' : 'bg-red-50 dark:bg-red-950' }}">
+        <span class="grid h-12 w-12 shrink-0 place-items-center rounded-full text-white {{ $result->passed ? 'bg-emerald-700' : 'bg-red-700' }}" aria-hidden="true">
             @if ($result->passed)<x-icon name="check" class="h-7 w-7" />@else<svg viewBox="0 0 24 24" class="h-6 w-6" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>@endif
         </span>
         <div>
-            <p class="font-display text-3xl font-extrabold leading-none {{ $result->passed ? 'text-green-800 dark:text-green-300' : 'text-red-800 dark:text-red-300' }}">{{ $result->passed ? 'Passed' : 'Did not pass' }}</p>
+            <p class="font-display text-3xl font-extrabold leading-none {{ $result->passed ? 'text-emerald-800 dark:text-emerald-300' : 'text-red-800 dark:text-red-300' }}">{{ $result->passed ? 'Passed' : 'Did not pass' }}</p>
             @if ($full)<p class="mt-1 text-sm {{ $muted }}">Pass mark: {{ $num($exam->pass_mark) }}{{ $exam->pass_mark_type === 'percentage' ? '%' : ' marks' }}</p>@endif
         </div>
     </div>
@@ -41,9 +41,14 @@
                 @endforeach
             </tbody>
             <tfoot>
-                @if ($result->penaltyApplied() > 0)
+                @if ($result->penaltyApplied() > 0 || $result->deductionApplied() > 0)
                     <tr><td class="pt-3">Score from your answers</td><td class="pt-3 text-right font-semibold tabular-nums">{{ $num($result->rawMarks()) }}</td></tr>
+                @endif
+                @if ($result->penaltyApplied() > 0)
                     <tr><td class="pt-1">Taken off for leaving the exam tab</td><td class="pt-1 text-right font-semibold tabular-nums">−{{ $num($result->penaltyApplied()) }}</td></tr>
+                @endif
+                @if ($result->deductionApplied() > 0)
+                    <tr><td class="pt-1">Taken off by the exam office</td><td class="pt-1 text-right font-semibold tabular-nums">−{{ $num($result->deductionApplied()) }}</td></tr>
                 @endif
                 <tr><td class="pt-3 font-bold">Total</td><td class="pt-3 text-right font-display text-xl font-extrabold tabular-nums">{{ $num($result->total_marks) }} <span class="text-sm font-semibold {{ $muted }}">/ {{ $num($result->max_marks) }} ({{ $num($result->percentage) }}%)</span></td></tr>
             </tfoot>
@@ -54,6 +59,17 @@
         <div class="mt-5 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-200" data-penalty>
             <p class="font-semibold">Marks were taken off for leaving the exam tab</p>
             <p class="mt-1">{{ $result->penaltyReason() }}</p>
+        </div>
+    @endif
+
+    @if ($result->deductionApplied() > 0)
+        <div class="mt-5 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-200" data-deductions>
+            <p class="font-semibold">Marks were taken off your score</p>
+            <ul class="mt-1 space-y-1">
+                @foreach ($result->deductions->reject->isCancelled() as $deduction)
+                    <li>{{ $num($deduction->marks) }} {{ (float) $deduction->marks == 1 ? 'mark' : 'marks' }}: {{ $deduction->reason }}</li>
+                @endforeach
+            </ul>
         </div>
     @endif
 

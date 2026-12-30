@@ -9,9 +9,10 @@
 @endphp
 
 @section('content')
-<x-page-head title="Audit log" subtitle="Who did what, and when. Entries are added by the system and cannot be edited or deleted from the app.">
+<x-page-head title="Audit log" :subtitle="\App\Support\OrgType::caption('audit')">
     <x-slot:actions>
-        <a href="{{ route('audit.export', $query()) }}" class="btn btn-outline btn-sm">Export CSV (Excel)</a>
+        <a href="{{ route('audit.export', $query(['format' => 'xlsx'])) }}" class="btn btn-outline btn-sm">Download (Excel)</a>
+        <a href="{{ route('audit.export', $query()) }}" class="btn btn-outline btn-sm">Download (CSV)</a>
     </x-slot:actions>
 </x-page-head>
 
@@ -23,10 +24,10 @@
     <x-stat label="Failed staff sign-ins this week" :value="$failed7" />
 </div>
 
-<nav class="mb-4 flex flex-wrap gap-2" aria-label="Area">
-    <a href="{{ route('audit.index', $query(['category' => null])) }}" class="pill {{ empty($filters['category']) ? 'pill-on' : '' }}">All areas</a>
+<nav class="tabs mb-4" aria-label="Area">
+    <a href="{{ route('audit.index', $query(['category' => null])) }}" class="tab {{ empty($filters['category']) ? 'tab-on' : '' }}">All areas</a>
     @foreach ($categories as $key => $label)
-        <a href="{{ route('audit.index', $query(['category' => $key])) }}" class="pill {{ ($filters['category'] ?? null) === $key ? 'pill-on' : '' }}">{{ $label }}</a>
+        <a href="{{ route('audit.index', $query(['category' => $key])) }}" class="tab {{ ($filters['category'] ?? null) === $key ? 'tab-on' : '' }}">{{ $label }}</a>
     @endforeach
 </nav>
 
@@ -34,7 +35,7 @@
     @if (! empty($filters['category']))<input type="hidden" name="category" value="{{ $filters['category'] }}">@endif
     <div class="lg:col-span-2">
         <label for="q" class="mb-1 block text-sm font-semibold">Search</label>
-        <input id="q" name="q" value="{{ $filters['q'] ?? '' }}" placeholder="Person, exam, candidate or action" class="field-sm w-full">
+        <input id="q" name="q" value="{{ $filters['q'] ?? '' }}" placeholder="Person, exam, {{ \App\Support\OrgType::person() }} or action" class="field-sm w-full">
     </div>
     <div>
         <label for="actor" class="mb-1 block text-sm font-semibold">Person</label>
@@ -85,7 +86,7 @@
                             {{ $log->summary }}
                             @if ($log->isSensitive())<span class="chip chip-warn ml-1.5 align-middle">Sensitive</span>@endif
                         </p>
-                        <p class="text-xs {{ $muted }}">{{ $log->categoryLabel() }}@if ($log->subject_type === 'registration' && $log->subject_id) · <a href="{{ route('registrations.history', $log->subject_id) }}" class="font-semibold text-blue-700 hover:underline dark:text-blue-300">Candidate history</a>@endif</p>
+                        <p class="text-xs {{ $muted }}">{{ $log->categoryLabel() }}@if ($log->subject_type === 'registration' && $log->subject_id) · <a href="{{ route('registrations.history', $log->subject_id) }}" class="font-semibold text-blue-700 hover:underline dark:text-blue-300">{{ ucfirst(\App\Support\OrgType::person()) }} history</a>@endif</p>
 
                         @if ($hasDetail)
                             <details class="mt-1.5 text-sm">

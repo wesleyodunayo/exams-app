@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Results;
 
+use App\Enums\StaffRight;
 use App\Http\Controllers\Controller;
 use App\Models\Appeal;
 use App\Models\AttemptEvent;
@@ -10,6 +11,7 @@ use App\Models\ExamRegistration;
 use App\Models\Result;
 use App\Services\AppealService;
 use App\Services\TabAwayService;
+use App\Support\OrgType;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -85,7 +87,7 @@ class AppealController extends Controller
         $result = Result::where('exam_registration_id', $registration->id)->with('exam')->latest('id')->first();
 
         if (! $result) {
-            return back()->with('error', 'This candidate has no result to check.');
+            return back()->with('error', 'This '.OrgType::person().' has no result to check.');
         }
 
         if ($reason = Appeal::blockedReason($result, true)) {
@@ -100,7 +102,7 @@ class AppealController extends Controller
         $data = $request->validate([
             'category' => ['required', 'in:'.implode(',', array_keys(Appeal::CATEGORIES))],
             'details' => ['required', 'string', 'min:10', 'max:2000'],
-        ], ['details.min' => 'Write what the candidate told you, at least a sentence.']);
+        ], ['details.min' => 'Write what the '.OrgType::person().' told you, at least a sentence.']);
 
         try {
             $appeal = $this->appeals->open($registration, $data['category'], $data['details'], 'office', $request->user());
@@ -138,12 +140,12 @@ class AppealController extends Controller
         $data = $request->validate([
             'outcome' => ['required', 'in:'.implode(',', array_keys(Appeal::OUTCOMES))],
             'decision_note' => ['required', 'string', 'min:10', 'max:2000'],
-        ], ['decision_note.min' => 'Write a note of at least 10 characters. The candidate reads it.']);
+        ], ['decision_note.min' => 'Write a note of at least 10 characters. The '.OrgType::person().' reads it.']);
 
         return $this->attempt($appeal, function () use ($request, $appeal, $data) {
             $this->appeals->decide($appeal, $request->user(), $data['outcome'], $data['decision_note']);
 
-            return 'Decision recorded. The candidate can read it with their result.';
+            return 'Decision recorded. The '.OrgType::person().' can read it with their result.';
         });
     }
 
@@ -161,6 +163,6 @@ class AppealController extends Controller
 
     private function canAct(Request $request): bool
     {
-        return in_array($request->user()->role, ['exam_officer', 'super_admin'], true);
+        return $request->user()->hasRight(StaffRight::DecideRemarks);
     }
 }

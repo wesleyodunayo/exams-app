@@ -1,13 +1,13 @@
 <?php
 
-use App\Models\Applicant;
+use App\Models\Attempt;
 use App\Models\AttemptEvent;
 use App\Models\AuditLog;
-use App\Models\Attempt;
-use App\Models\ExamPaper;
 use App\Models\Exam;
 use App\Models\ExamCategory;
+use App\Models\ExamPaper;
 use App\Models\ExamRegistration;
+use App\Models\ExamSection;
 use App\Models\ExamSession;
 use App\Models\RegistrationLog;
 use App\Models\StaffCandidate;
@@ -16,10 +16,12 @@ use App\Models\Topic;
 use App\Models\User;
 use App\Support\Audit;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 uses(RefreshDatabase::class);
 
-function person(string $role, string $name = null): User
+function person(string $role, ?string $name = null): User
 {
     static $n = 0;
     $n++;
@@ -240,12 +242,12 @@ it('records an exam edit with every changed value, including its sections', func
     $officer = person('exam_officer', 'Ngozi Officer');
     $category = ExamCategory::create(['kind' => 'staff_cadre', 'name' => 'Nursing Officer I', 'code' => 'NO1']);
     $exam = Exam::create(['exam_category_id' => $category->id, 'title' => 'Promotion Exam', 'cycle_year' => 2026, 'paper_mode' => 'fixed_set', 'pass_mark' => 50, 'pass_mark_type' => 'percentage', 'negative_mark_fraction' => 0, 'result_release' => 'hidden']);
-    $section = App\Models\ExamSection::create(['exam_id' => $exam->id, 'position' => 1, 'title' => 'General Knowledge', 'question_count' => 5, 'seconds_per_question' => 60, 'marks_per_question' => 1]);
+    $section = ExamSection::create(['exam_id' => $exam->id, 'position' => 1, 'title' => 'General Knowledge', 'question_count' => 5, 'seconds_per_question' => 60, 'marks_per_question' => 1]);
 
     $this->actingAs($officer)->put(route('officer.exams.update', $exam), [
         'title' => 'Promotion Exam', 'exam_category_id' => $category->id, 'cycle_year' => 2026, 'paper_mode' => 'fixed_set',
         'pass_mark' => 65, 'pass_mark_type' => 'percentage', 'negative_mark_fraction' => 0, 'result_release' => 'hidden',
-        'shuffle_questions' => 1, 'shuffle_options' => 1, 'forward_only' => 1,
+        'shuffle_questions' => 1, 'shuffle_options' => 1, 'movement' => 'per_question',
         'sections' => [0 => ['id' => $section->id, 'title' => 'General Knowledge', 'question_count' => 8, 'seconds_per_question' => 60, 'marks_per_question' => 1, 'instructions' => '']],
     ])->assertSessionHasNoErrors();
 
@@ -265,12 +267,12 @@ it('carries the older logs into the audit trail when the table is first created'
     $exam = Exam::create(['exam_category_id' => $category->id, 'title' => 'Promotion', 'cycle_year' => 2026, 'paper_mode' => 'fixed_set', 'pass_mark' => 50]);
 
     // As it was before audit_logs existed: only the two older tables hold history.
-    Illuminate\Support\Facades\Schema::dropIfExists('audit_logs');
-    Illuminate\Support\Facades\DB::table('registration_logs')->insert([
+    Schema::dropIfExists('audit_logs');
+    DB::table('registration_logs')->insert([
         'exam_id' => $exam->id, 'exam_registration_id' => null, 'user_id' => $admin->id, 'action' => 'list_approved',
         'detail' => '120 candidates', 'reason' => null, 'created_at' => now()->subDays(3),
     ]);
-    Illuminate\Support\Facades\DB::table('staff_logs')->insert([
+    DB::table('staff_logs')->insert([
         'actor_id' => $admin->id, 'target_id' => $admin->id, 'action' => 'password_reset', 'detail' => null, 'created_at' => now()->subDays(2),
     ]);
 

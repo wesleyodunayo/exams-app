@@ -28,7 +28,7 @@
 </form>
 
 <p class="mt-8 border-t border-slate-200 pt-5 text-sm text-slate-600 dark:border-slate-700 dark:text-slate-300">
-    Taking an exam? <a href="{{ route('candidate.login') }}" class="font-semibold text-blue-700 hover:underline dark:text-blue-300">Candidate sign-in</a>
+    Taking an exam? <a href="{{ route('candidate.login') }}" class="font-semibold text-blue-700 hover:underline dark:text-blue-300">{{ ucfirst(\App\Support\OrgType::person()) }} sign-in</a>
 </p>
 
 <script>

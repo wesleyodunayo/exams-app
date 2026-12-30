@@ -4,17 +4,24 @@
 @source '../../storage/framework/views/*.php';
 
 /*
+ * Dark mode follows the switch in the top bar (light, dark, or the device's setting). The choice is
+ * applied as the "dark" class on <html> before the page paints; see partials/theme-head.blade.php.
+ */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/*
  * ExamSphere: design tokens.
  *
- * The existing views use Tailwind's "blue" and "slate" scales for brand and neutrals.
- * Redefining those two scales here re-skins every page at once: blue becomes the
- * pharmacy green, slate becomes a green-grey linen. Names are kept on purpose.
+ * The views use Tailwind's "blue" scale for the brand colour and "slate" for neutrals. "blue" is
+ * redefined here as the ExamSphere green, and each organisation's own colour replaces it at run time
+ * (App\Support\Branding::themeCss), so every page follows the brand without naming it. Slate is
+ * redefined as a green-grey, in light and dark mode.
  */
 @theme {
     --font-sans: 'Public Sans', ui-sans-serif, system-ui, 'Segoe UI', Roboto, Arial, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji';
     --font-display: 'Bricolage Grotesque', 'Public Sans', ui-sans-serif, system-ui, sans-serif;
 
-    /* Brand: pharmacy green (was blue) */
+    /* Brand: ExamSphere green. 700 is the main colour (buttons, links), as Branding expects. */
     --color-blue-50: #eaf6f0;
     --color-blue-100: #cfebdd;
     --color-blue-200: #a3d7bf;
@@ -27,7 +34,7 @@
     --color-blue-900: #073a27;
     --color-blue-950: #04281a;
 
-    /* Neutrals: green-grey linen (was slate) */
+    /* Neutrals: green-grey linen */
     --color-slate-50: #f4f7f5;
     --color-slate-100: #eaf0ed;
     --color-slate-200: #dce4e0;
@@ -40,24 +47,103 @@
     --color-slate-900: #131e1a;
     --color-slate-950: #0b1411;
 
-    /* Accent: marker yellow, used sparingly */
+    /* Accent: marker yellow, for "look here" (current question, warnings). Used sparingly. */
     --color-marker-100: #fbefc2;
     --color-marker-300: #f1c451;
     --color-marker-400: #e9a817;
     --color-marker-600: #a87b00;
 
     --shadow-sm: 0 1px 0 rgb(19 30 26 / 0.04), 0 1px 2px rgb(19 30 26 / 0.06);
+    --shadow-md: 0 4px 12px -2px rgb(19 30 26 / 0.08), 0 2px 4px -2px rgb(19 30 26 / 0.05);
+}
+
+/*
+ * Chart colours (resources/js/charts.js reads these). A fixed categorical order, checked for
+ * colour-blind readers in both modes; it does not follow the brand, so a series keeps its colour
+ * in every organisation. Status colours are kept apart from the series colours.
+ */
+:root {
+    --chart-1: #0b5a3e;
+    --chart-2: #f47230;
+    --chart-3: #257de0;
+    --chart-4: #e9a817;
+    --chart-5: #ee7fac;
+    --chart-6: #6d4fc4;
+    --chart-good: #0aac23;
+    --chart-warn: #fbb315;
+    --chart-bad: #dc3c3d;
+    --chart-muted: #c3cfc9;
+    --chart-ink: #131e1a;
+    --chart-ink-2: #66786f;
+    --chart-grid: #dce4e0;
+    --chart-surface: #ffffff;
+}
+
+.dark {
+    --chart-1: #45d19a;
+    --chart-2: #e76624;
+    --chart-3: #338ced;
+    --chart-4: #d28e05;
+    --chart-5: #e24d8b;
+    --chart-6: #8f75e0;
+    --chart-muted: #4c5e56;
+    --chart-ink: #eaf0ed;
+    --chart-ink-2: #93a29b;
+    --chart-grid: #364640;
+    --chart-surface: #1f2c27;
 }
 
 @layer base {
     html {
-        color-scheme: light dark;
+        color-scheme: light;
         -webkit-text-size-adjust: 100%;
+    }
+
+    html.dark {
+        color-scheme: dark;
+    }
+
+    /* Thin, quiet scroll bars that follow light and dark mode */
+    * {
+        scrollbar-width: thin;
+        scrollbar-color: var(--color-slate-300) transparent;
+    }
+
+    .dark,
+    .dark * {
+        scrollbar-color: var(--color-slate-600) transparent;
+    }
+
+    ::-webkit-scrollbar {
+        width: 10px;
+        height: 10px;
+    }
+
+    ::-webkit-scrollbar-track {
+        background: transparent;
+    }
+
+    ::-webkit-scrollbar-thumb {
+        background-color: var(--color-slate-300);
+        border: 2px solid transparent;
+        border-radius: 9999px;
+        background-clip: content-box;
+    }
+
+    ::-webkit-scrollbar-thumb:hover {
+        background-color: var(--color-slate-400);
+    }
+
+    .dark ::-webkit-scrollbar-thumb {
+        background-color: var(--color-slate-600);
+    }
+
+    .dark ::-webkit-scrollbar-thumb:hover {
+        background-color: var(--color-slate-500);
     }
 
     body {
         font-family: var(--font-sans);
-        font-feature-settings: 'tnum' 0;
     }
 
     h1,
@@ -77,15 +163,32 @@
         outline-offset: 2px;
     }
 
-    @media (prefers-color-scheme: dark) {
-        :focus-visible {
-            outline-color: var(--color-blue-300);
-        }
+    .dark :focus-visible {
+        outline-color: var(--color-blue-300);
+    }
+
+    /* Ticks, radios and file pickers in the app's colours, not the browser's */
+    input[type='checkbox'],
+    input[type='radio'] {
+        accent-color: var(--color-blue-700);
+    }
+
+    .dark input[type='checkbox'],
+    .dark input[type='radio'] {
+        accent-color: var(--color-blue-400);
+    }
+
+    input[type='file'] {
+        @apply text-sm text-slate-600 dark:text-slate-300;
+    }
+
+    input[type='file']::file-selector-button {
+        @apply mr-3 cursor-pointer rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-semibold text-slate-800 shadow-sm transition-colors hover:bg-slate-50 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700;
     }
 
     ::selection {
-        background: var(--color-marker-300);
-        color: #13231f;
+        background: var(--color-blue-200);
+        color: var(--color-slate-900);
     }
 
     @media (prefers-reduced-motion: reduce) {
@@ -100,28 +203,17 @@
 }
 
 @layer components {
-    /* A framed surface. Radius steps: controls 8px, panels 14px, pills full. */
+    /* A framed surface. Radius steps: controls 8px, panels 12px, pills full. */
     .panel {
-        background: #fff;
-        border: 1px solid var(--color-slate-200);
-        border-radius: 14px;
-        box-shadow: var(--shadow-sm);
-        padding: 1.25rem;
-    }
-
-    @media (prefers-color-scheme: dark) {
-        .panel {
-            background: var(--color-slate-800);
-            border-color: var(--color-slate-700);
-        }
+        @apply rounded-xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-700/80 dark:bg-slate-800;
     }
 
     .field {
-        @apply w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-base placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/25 dark:border-slate-600 dark:bg-slate-900;
+        @apply w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-[0.95rem] shadow-sm placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-3 focus:ring-blue-600/20 dark:border-slate-600 dark:bg-slate-900 dark:placeholder:text-slate-500;
     }
 
     .field-label {
-        @apply mb-1.5 mt-5 block text-sm font-semibold;
+        @apply mb-1.5 mt-5 block text-sm font-semibold text-slate-800 dark:text-slate-200;
     }
 
     .field-hint {
@@ -129,43 +221,44 @@
     }
 
     .btn {
-        @apply inline-flex items-center justify-center gap-2 rounded-lg px-5 py-2.5 font-semibold transition-colors disabled:cursor-default disabled:opacity-60;
+        @apply inline-flex items-center justify-center gap-2 rounded-lg px-4.5 py-2.5 text-sm font-semibold transition-colors disabled:cursor-default disabled:opacity-60;
     }
 
     .btn-primary {
-        @apply bg-blue-700 text-white hover:bg-blue-800;
+        @apply bg-blue-700 text-white shadow-sm hover:bg-blue-800 dark:bg-blue-600 dark:hover:bg-blue-500;
     }
 
+    /* The everyday second button: quiet, neutral, with the brand colour only on its text */
     .btn-outline {
-        @apply border border-blue-700 text-blue-700 hover:bg-blue-50 dark:border-blue-400 dark:text-blue-300 dark:hover:bg-slate-700;
+        @apply border border-slate-300 bg-white text-slate-800 shadow-sm hover:bg-slate-50 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700;
     }
 
     .alert-error {
-        @apply mt-5 rounded-lg border border-red-300 bg-red-50 px-3.5 py-2.5 text-sm text-red-800 dark:border-red-800 dark:bg-red-950 dark:text-red-200;
+        @apply mt-5 rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm text-red-800 dark:border-red-900 dark:bg-red-950/60 dark:text-red-200;
     }
 
     .btn-sm {
-        @apply px-4 py-2;
+        @apply px-3.5 py-2;
     }
 
     .btn-mini {
-        @apply inline-flex items-center rounded-lg border border-slate-300 px-2.5 py-1 text-xs font-semibold hover:bg-slate-100 dark:border-slate-600 dark:hover:bg-slate-700;
+        @apply inline-flex items-center rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold shadow-sm hover:bg-slate-50 dark:border-slate-600 dark:bg-slate-800 dark:hover:bg-slate-700;
     }
 
     .field-sm {
-        @apply rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/25 dark:border-slate-600 dark:bg-slate-900;
+        @apply rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm shadow-sm placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-3 focus:ring-blue-600/20 dark:border-slate-600 dark:bg-slate-900;
     }
 
     .btn-neutral {
-        @apply border border-slate-400 text-slate-700 hover:bg-slate-100 dark:border-slate-500 dark:text-slate-200 dark:hover:bg-slate-700;
+        @apply border border-slate-300 bg-slate-100 text-slate-700 hover:bg-slate-200 dark:border-slate-600 dark:bg-slate-700 dark:text-slate-100 dark:hover:bg-slate-600;
     }
 
     .btn-good {
-        @apply bg-green-700 text-white hover:bg-green-800;
+        @apply bg-emerald-600 text-white shadow-sm hover:bg-emerald-700;
     }
 
     .btn-danger {
-        @apply border border-red-400 text-red-700 hover:bg-red-50 dark:text-red-300 dark:hover:bg-slate-700;
+        @apply border border-red-300 bg-white text-red-700 shadow-sm hover:bg-red-50 dark:border-red-800 dark:bg-slate-800 dark:text-red-300 dark:hover:bg-red-950/50;
     }
 
     /* On/off switch: a styled checkbox, so it still works with the keyboard and forms */
@@ -179,7 +272,7 @@
     }
 
     .switch:checked {
-        @apply bg-blue-700;
+        @apply bg-blue-700 dark:bg-blue-600;
     }
 
     .switch:checked::after {
@@ -192,7 +285,7 @@
 
     /* Status chip: a dot plus the word, so colour never carries the meaning alone */
     .chip {
-        @apply inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold;
+        @apply inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold ring-1 ring-inset;
     }
 
     .chip::before {
@@ -204,60 +297,76 @@
     }
 
     .chip-neutral {
-        @apply bg-slate-100 text-slate-700 dark:bg-slate-700 dark:text-slate-200;
+        @apply bg-slate-50 text-slate-700 ring-slate-200 dark:bg-slate-700/60 dark:text-slate-200 dark:ring-slate-600;
     }
 
     .chip-muted {
-        @apply bg-slate-200 text-slate-600 dark:bg-slate-700 dark:text-slate-300;
+        @apply bg-slate-100 text-slate-500 ring-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:ring-slate-700;
     }
 
     .chip-warn {
-        @apply bg-amber-100 text-amber-800 dark:bg-amber-900 dark:text-amber-200;
+        @apply bg-amber-50 text-amber-800 ring-amber-200 dark:bg-amber-950/60 dark:text-amber-200 dark:ring-amber-800;
     }
 
     .chip-good {
-        @apply bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200;
+        @apply bg-emerald-50 text-emerald-800 ring-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-200 dark:ring-emerald-800;
     }
 
+    /* An outline, so it is not taken for chip-good when the brand colour is green too */
     .chip-info {
-        @apply bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200;
+        @apply bg-white text-blue-800 ring-blue-700 dark:bg-transparent dark:text-blue-200 dark:ring-blue-400;
     }
 
     .chip-bad {
-        @apply bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200;
+        @apply bg-red-50 text-red-800 ring-red-200 dark:bg-red-950/60 dark:text-red-200 dark:ring-red-800;
+    }
+
+    /*
+     * Tabs: one joined row, styled like the page links under a list. Used for page links that belong
+     * together (Practice tests, an exam's pages) and for filters (status, outcome, area).
+     * A row too wide for the screen scrolls sideways instead of wrapping.
+     */
+    .tabs {
+        @apply flex w-fit max-w-full divide-x divide-slate-200 overflow-x-auto rounded-lg border border-slate-200 bg-white shadow-sm dark:divide-slate-700 dark:border-slate-700 dark:bg-slate-800;
+    }
+
+    .tab {
+        @apply inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap px-3.5 text-sm font-semibold text-slate-600 transition-colors hover:bg-slate-50 hover:text-slate-900 focus-visible:relative focus-visible:z-10 dark:text-slate-300 dark:hover:bg-slate-700 dark:hover:text-white;
+    }
+
+    .tab-on {
+        @apply bg-blue-700 text-white hover:bg-blue-700 hover:text-white dark:bg-blue-600 dark:hover:bg-blue-600;
     }
 
     /* Filter pills */
     .pill {
-        @apply rounded-full border border-slate-300 px-3 py-1 text-sm font-semibold text-slate-600 hover:bg-slate-100 dark:border-slate-600 dark:text-slate-300 dark:hover:bg-slate-700;
+        @apply rounded-full border border-slate-300 bg-white px-3 py-1 text-sm font-semibold text-slate-600 hover:bg-slate-50 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700;
     }
 
     .pill-on {
-        @apply border-blue-700 bg-blue-50 text-blue-700 hover:bg-blue-50 dark:border-blue-400 dark:bg-slate-700 dark:text-blue-300;
+        @apply border-blue-700 bg-blue-700 text-white hover:bg-blue-800 dark:border-blue-500 dark:bg-blue-600 dark:hover:bg-blue-500;
     }
 
-    /* Tables: quiet rows that respond to the pointer */
+    /* Tables: quiet header, hairline rows that respond to the pointer */
+    .ledger thead th {
+        @apply text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400;
+    }
+
     .ledger tbody tr {
         transition: background-color 0.1s;
     }
 
     .ledger tbody tr:hover {
-        background: color-mix(in srgb, var(--color-blue-50) 70%, transparent);
-    }
-
-    @media (prefers-color-scheme: dark) {
-        .ledger tbody tr:hover {
-            background: color-mix(in srgb, var(--color-slate-700) 50%, transparent);
-        }
+        @apply bg-slate-50 dark:bg-slate-700/40;
     }
 
     /* Thin progress meter */
     .meter {
-        @apply h-1.5 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-600;
+        @apply h-1.5 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-700;
     }
 
     .meter > span {
-        @apply block h-full rounded-full bg-blue-600;
+        @apply block h-full rounded-full bg-blue-600 dark:bg-blue-400;
     }
 
     .meter > span.is-warn {
@@ -265,27 +374,40 @@
     }
 
     .meter > span.is-bad {
-        background: #c8452c;
+        @apply bg-red-600 dark:bg-red-400;
+    }
+
+    /* A chart in a panel: the canvas, a legend Chart.js draws, and a table view for screen readers and print */
+    .chart-box {
+        position: relative;
+        width: 100%;
+    }
+
+    .chart-table {
+        @apply mt-3 text-sm;
+    }
+
+    .chart-table summary {
+        @apply inline-flex cursor-pointer items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200;
+    }
+
+    .chart-table table {
+        @apply mt-2 w-full text-left;
+    }
+
+    .chart-table th,
+    .chart-table td {
+        @apply border-b border-slate-200 px-2 py-1.5 dark:border-slate-700;
+    }
+
+    .chart-table td + td,
+    .chart-table th + th {
+        @apply text-right tabular-nums;
     }
 
     /* Click-to-mark bubble used in editors, mirrors the answer bubbles on the exam screen */
     .mark {
-        display: grid;
-        place-items: center;
-        flex: none;
-        width: 2.5rem;
-        height: 2.5rem;
-        border-radius: 9999px;
-        border: 1.75px solid var(--color-slate-400);
-        font-family: var(--font-display);
-        font-weight: 700;
-        color: var(--color-slate-600);
-        cursor: pointer;
-        transition: background-color 0.12s, color 0.12s, border-color 0.12s;
-    }
-
-    .mark:hover {
-        border-color: var(--color-blue-600);
+        @apply grid h-10 w-10 flex-none cursor-pointer place-items-center rounded-full border-[1.75px] border-slate-400 font-bold text-slate-600 transition-colors hover:border-blue-600 dark:border-slate-500 dark:text-slate-300;
     }
 
     .mark-multi {
@@ -293,9 +415,7 @@
     }
 
     input:checked + .mark {
-        background: var(--color-green-700);
-        border-color: var(--color-green-700);
-        color: #fff;
+        @apply border-emerald-600 bg-emerald-600 text-white dark:border-emerald-500 dark:bg-emerald-500 dark:text-slate-950;
     }
 
     input:focus-visible + .mark {
@@ -303,86 +423,65 @@
         outline-offset: 2px;
     }
 
-    @media (prefers-color-scheme: dark) {
-        .mark {
-            color: var(--color-slate-300);
-            border-color: var(--color-slate-500);
-        }
-
-        input:checked + .mark {
-            background: var(--color-green-500);
-            border-color: var(--color-green-500);
-            color: var(--color-slate-950);
-        }
-    }
-
     /* Sticky save bar at the foot of long forms */
     .formbar {
-        position: sticky;
-        bottom: 0;
-        z-index: 10;
-        margin: 1.5rem -1.25rem 0;
-        padding: 0.9rem 1.25rem;
-        border-top: 1px solid var(--color-slate-200);
-        background: color-mix(in srgb, var(--color-slate-100) 94%, transparent);
-        backdrop-filter: blur(6px);
-    }
-
-    @media (min-width: 64rem) {
-        .formbar {
-            margin-inline: -2.5rem;
-            padding-inline: 2.5rem;
-        }
-    }
-
-    @media (prefers-color-scheme: dark) {
-        .formbar {
-            border-color: var(--color-slate-700);
-            background: color-mix(in srgb, var(--color-slate-900) 94%, transparent);
-        }
+        @apply sticky bottom-0 z-10 mx-[-1.25rem] mt-6 border-t border-slate-200 bg-white/90 px-5 py-3.5 backdrop-blur-md dark:border-slate-700 dark:bg-slate-900/90 lg:mx-[-2.5rem] lg:px-10;
     }
 
     /* Page heading block used at the top of staff pages */
     .page-title {
-        font-family: var(--font-display);
-        font-size: 1.75rem;
-        line-height: 1.15;
-        font-weight: 700;
-        letter-spacing: -0.02em;
+        @apply text-2xl font-bold leading-tight tracking-tight text-slate-900 sm:text-[1.7rem] dark:text-white;
     }
 
-    /* Answer-sheet bubbles: the motif. Dark panels (front door, sign-in). */
+    /* Answer-sheet bubbles: the ExamSphere motif, on brand-coloured panels (sign-in) */
     .omr-field {
-        background-color: var(--color-blue-900);
-        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='432' height='288'%3E%3Cg fill='none' stroke='%23fff' stroke-opacity='.12' stroke-width='1.5'%3E%3Cg id='r'%3E%3Ccircle cx='18' cy='24' r='9'/%3E%3Ccircle cx='54' cy='24' r='9'/%3E%3Ccircle cx='90' cy='24' r='9'/%3E%3Ccircle cx='126' cy='24' r='9'/%3E%3Ccircle cx='162' cy='24' r='9'/%3E%3Ccircle cx='198' cy='24' r='9'/%3E%3Ccircle cx='234' cy='24' r='9'/%3E%3Ccircle cx='270' cy='24' r='9'/%3E%3Ccircle cx='306' cy='24' r='9'/%3E%3Ccircle cx='342' cy='24' r='9'/%3E%3Ccircle cx='378' cy='24' r='9'/%3E%3Ccircle cx='414' cy='24' r='9'/%3E%3C/g%3E%3Cuse href='%23r' y='36'/%3E%3Cuse href='%23r' y='72'/%3E%3Cuse href='%23r' y='108'/%3E%3Cuse href='%23r' y='144'/%3E%3Cuse href='%23r' y='180'/%3E%3Cuse href='%23r' y='216'/%3E%3Cuse href='%23r' y='252'/%3E%3C/g%3E%3Cg fill='%23e9a817'%3E%3Ccircle cx='126' cy='96' r='9'/%3E%3Ccircle cx='342' cy='204' r='9'/%3E%3Ccircle cx='198' cy='276' r='9'/%3E%3C/g%3E%3Cg fill='%23fff' fill-opacity='.8'%3E%3Ccircle cx='270' cy='24' r='9'/%3E%3Ccircle cx='54' cy='168' r='9'/%3E%3C/g%3E%3C/svg%3E");
-        background-size: 432px 288px;
+        background-color: var(--color-blue-800);
+        background-image:
+            radial-gradient(120% 90% at 0% 0%, color-mix(in srgb, var(--color-blue-600) 70%, transparent), transparent 60%),
+            url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='432' height='288'%3E%3Cg fill='none' stroke='%23fff' stroke-opacity='.10' stroke-width='1.5'%3E%3Cg id='r'%3E%3Ccircle cx='18' cy='24' r='9'/%3E%3Ccircle cx='54' cy='24' r='9'/%3E%3Ccircle cx='90' cy='24' r='9'/%3E%3Ccircle cx='126' cy='24' r='9'/%3E%3Ccircle cx='162' cy='24' r='9'/%3E%3Ccircle cx='198' cy='24' r='9'/%3E%3Ccircle cx='234' cy='24' r='9'/%3E%3Ccircle cx='270' cy='24' r='9'/%3E%3Ccircle cx='306' cy='24' r='9'/%3E%3Ccircle cx='342' cy='24' r='9'/%3E%3Ccircle cx='378' cy='24' r='9'/%3E%3Ccircle cx='414' cy='24' r='9'/%3E%3C/g%3E%3Cuse href='%23r' y='36'/%3E%3Cuse href='%23r' y='72'/%3E%3Cuse href='%23r' y='108'/%3E%3Cuse href='%23r' y='144'/%3E%3Cuse href='%23r' y='180'/%3E%3Cuse href='%23r' y='216'/%3E%3Cuse href='%23r' y='252'/%3E%3C/g%3E%3Cg fill='%23fff' fill-opacity='.28'%3E%3Ccircle cx='126' cy='96' r='9'/%3E%3Ccircle cx='342' cy='204' r='9'/%3E%3Ccircle cx='198' cy='276' r='9'/%3E%3Ccircle cx='270' cy='24' r='9'/%3E%3Ccircle cx='54' cy='168' r='9'/%3E%3C/g%3E%3C/svg%3E");
+        background-size: auto, 432px 288px;
+    }
+
+    .dark .omr-field {
+        background-color: var(--color-blue-950);
     }
 
     /* Quiet version for light surfaces */
     .omr-field-light {
-        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='36' height='36'%3E%3Ccircle cx='18' cy='18' r='5' fill='none' stroke='%2393a29b' stroke-opacity='.35' stroke-width='1.2'/%3E%3C/svg%3E");
+        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='36' height='36'%3E%3Ccircle cx='18' cy='18' r='5' fill='none' stroke='%2394a3b8' stroke-opacity='.35' stroke-width='1.2'/%3E%3C/svg%3E");
+    }
+
+    /* The question navigator when candidates move freely: filled when answered, ringed when on screen, ⚑ when flagged */
+    .nav-q {
+        @apply border-slate-300 bg-white text-slate-700 hover:border-blue-500 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100;
+    }
+
+    .nav-q[data-answered='1'] {
+        @apply border-blue-700 bg-blue-700 text-white dark:border-blue-400 dark:bg-blue-400 dark:text-slate-950;
+    }
+
+    .nav-q[aria-current='true'] {
+        outline: 3px solid var(--color-marker-400);
+        outline-offset: 1px;
+    }
+
+    .nav-q[data-flagged='1']::after {
+        content: '⚑';
+        position: absolute;
+        top: -0.45rem;
+        right: -0.3rem;
+        font-size: 0.8rem;
+        line-height: 1;
+        color: var(--color-marker-600);
     }
 
     /* Answer choice on the exam screen: a lettered bubble, like a marked answer sheet */
     .choice {
-        display: flex;
-        align-items: flex-start;
-        gap: 0.9rem;
-        cursor: pointer;
-        padding: 0.8rem 1rem;
-        border: 1.5px solid var(--color-slate-200);
-        border-radius: 12px;
-        background: #fff;
-        transition: border-color 0.12s, background-color 0.12s;
-    }
-
-    .choice:hover {
-        border-color: var(--color-blue-400);
+        @apply flex cursor-pointer items-start gap-[0.9rem] rounded-xl border-[1.5px] border-slate-200 bg-white px-4 py-[0.8rem] transition-colors hover:border-blue-400 dark:border-slate-600 dark:bg-slate-800;
     }
 
     .choice:has(input:checked) {
-        border-color: var(--color-blue-700);
-        background: var(--color-blue-50);
+        @apply border-blue-700 bg-blue-50 dark:border-blue-400 dark:bg-blue-950;
     }
 
     .choice:has(input:focus-visible) {
@@ -396,18 +495,7 @@
     }
 
     .choice-bubble {
-        display: grid;
-        place-items: center;
-        flex: none;
-        width: 2.25rem;
-        height: 2.25rem;
-        border-radius: 9999px;
-        border: 1.75px solid var(--color-slate-400);
-        font-family: var(--font-display);
-        font-weight: 700;
-        font-size: 0.95rem;
-        color: var(--color-slate-600);
-        transition: background-color 0.12s, color 0.12s, border-color 0.12s;
+        @apply grid h-9 w-9 flex-none place-items-center rounded-full border-[1.75px] border-slate-400 text-[0.95rem] font-bold text-slate-600 transition-colors dark:border-slate-500 dark:text-slate-300;
     }
 
     /* Choose-many questions use rounded squares so the difference is visible, not only written */
@@ -416,47 +504,12 @@
     }
 
     .choice:has(input:checked) .choice-bubble {
-        background: var(--color-blue-700);
-        border-color: var(--color-blue-700);
-        color: #fff;
-    }
-
-    @media (prefers-color-scheme: dark) {
-        .choice {
-            background: var(--color-slate-800);
-            border-color: var(--color-slate-600);
-        }
-
-        .choice:has(input:checked) {
-            background: var(--color-blue-950);
-            border-color: var(--color-blue-400);
-        }
-
-        .choice:has(input:checked) .choice-bubble {
-            background: var(--color-blue-400);
-            border-color: var(--color-blue-400);
-            color: var(--color-blue-950);
-        }
-
-        .choice-bubble {
-            color: var(--color-slate-300);
-            border-color: var(--color-slate-500);
-        }
+        @apply border-blue-700 bg-blue-700 text-white dark:border-blue-400 dark:bg-blue-400 dark:text-slate-950;
     }
 
     /* Countdown strip fixed to the top of the exam screen. Level is set by script: ok | warn | bad */
     .drip {
-        position: fixed;
-        inset: 0 0 auto 0;
-        height: 6px;
-        background: var(--color-slate-200);
-        z-index: 40;
-    }
-
-    @media (prefers-color-scheme: dark) {
-        .drip {
-            background: var(--color-slate-700);
-        }
+        @apply fixed inset-x-0 top-0 z-40 h-1.5 bg-slate-200 dark:bg-slate-700;
     }
 
     .drip > div {
@@ -471,7 +524,7 @@
     }
 
     .drip > div[data-level='bad'] {
-        background: #c8452c;
+        @apply bg-red-600;
     }
 
     .clock {
@@ -487,9 +540,106 @@
     }
 
     .clock[data-level='bad'] {
-        color: #c8452c;
+        @apply text-red-600 dark:text-red-400;
+    }
+
+    /* The light / dark / device switch */
+    .theme-switch {
+        @apply inline-flex items-center gap-0.5 rounded-lg border border-slate-200 bg-slate-100 p-0.5 dark:border-slate-700 dark:bg-slate-900;
+    }
+
+    .theme-switch button {
+        @apply grid h-7 w-7 place-items-center rounded-md text-slate-500 transition-colors hover:text-slate-900 dark:text-slate-400 dark:hover:text-white;
+    }
+
+    .theme-switch button[aria-pressed='true'] {
+        @apply bg-white text-slate-900 shadow-sm dark:bg-slate-700 dark:text-white;
+    }
+
+    /* Navigation links in the sidebar */
+    .nav-link {
+        @apply relative flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-white;
+    }
+
+    .nav-link[aria-current='page'] {
+        @apply bg-blue-50 font-semibold text-blue-700 dark:bg-blue-500/15 dark:text-blue-300;
+    }
+
+    .nav-link svg {
+        @apply text-slate-400 dark:text-slate-500;
+    }
+
+    .nav-link[aria-current='page'] svg {
+        @apply text-blue-700 dark:text-blue-300;
+    }
+
+    /* Page links under a list (resources/views/vendor/pagination) */
+    .page-link {
+        @apply inline-flex h-9 min-w-9 items-center justify-center rounded-lg border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-700 shadow-sm transition-colors hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700;
+    }
+
+    .page-link-on {
+        @apply border-blue-700 bg-blue-700 text-white hover:bg-blue-700 dark:border-blue-600 dark:bg-blue-600 dark:hover:bg-blue-600;
+    }
+
+    .page-link-off {
+        @apply cursor-default text-slate-400 shadow-none hover:bg-white dark:text-slate-500 dark:hover:bg-slate-800;
+    }
+
+    /* A form in a pop-up box (components/modal-form.blade.php) */
+    .modal-dialog {
+        @apply m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] overflow-y-auto rounded-2xl border border-slate-200 bg-white p-0 text-slate-900 shadow-2xl dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100;
+    }
+
+    .modal-dialog::backdrop {
+        @apply bg-slate-900/50 backdrop-blur-[2px];
+    }
+
+    .modal-dialog[open] {
+        animation: confirm-in 140ms ease-out;
+    }
+
+    /* The "are you sure?" box
+ (resources/js/confirm.js), in place of the browser's own */
+    .confirm-dialog {
+        @apply m-auto w-[calc(100%-2rem)] max-w-md rounded-2xl border border-slate-200 bg-white p-0 text-slate-900 shadow-2xl dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100;
+    }
+
+    .confirm-dialog::backdrop {
+        @apply bg-slate-900/50 backdrop-blur-[2px];
+    }
+
+    .confirm-dialog[open] {
+        animation: confirm-in 140ms ease-out;
+    }
+
+    .confirm-icon {
+        @apply grid h-10 w-10 shrink-0 place-items-center rounded-full bg-blue-50 text-blue-700 dark:bg-blue-500/15 dark:text-blue-300;
+    }
+
+    .confirm-dialog[data-tone='danger'] .confirm-icon {
+        @apply bg-red-50 text-red-700 dark:bg-red-500/15 dark:text-red-300;
+    }
+
+    .btn-confirm-danger {
+        @apply bg-red-700 text-white shadow-sm hover:bg-red-800 dark:bg-red-600 dark:hover:bg-red-500;
     }
 }
+
+@keyframes confirm-in {
+    from {
+        opacity: 0;
+        transform: translateY(6px) scale(0.98);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .confirm-dialog[open],
+    .modal-dialog[open] {
+        animation: none;
+    }
+}
+
 /* Restrict text selection on examination content */
 .exam-no-copy {
     -webkit-user-select: none;

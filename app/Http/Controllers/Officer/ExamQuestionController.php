@@ -1,4 +1,6 @@
-<?php declare(strict_types=1);
+<?php
+
+declare(strict_types=1);
 
 namespace App\Http\Controllers\Officer;
 
@@ -41,7 +43,7 @@ class ExamQuestionController extends Controller
 
         $usedIds = $this->usedQuestionIds($exam);
 
-        $available = Question::with('topic')
+        $available = Question::with('topic')->forExams()
             ->where('status', 'approved')
             ->whereIn('topic_id', $topics->pluck('id'))
             ->whereNotIn('id', $usedIds)
@@ -76,7 +78,7 @@ class ExamQuestionController extends Controller
             return $this->back($exam, $section, 'error', "This section already has all {$section->question_count} questions.");
         }
 
-        $questions = Question::whereIn('id', $ids)
+        $questions = Question::forExams()->whereIn('id', $ids)
             ->where('status', 'approved')
             ->whereIn('topic_id', $this->allowedTopics($exam)->pluck('id'))
             ->whereNotIn('id', $this->usedQuestionIds($exam))
@@ -202,7 +204,7 @@ class ExamQuestionController extends Controller
     private function allowedTopics(Exam $exam)
     {
         return Topic::with('category')
-            ->withCount(['questions as approved_count' => fn ($q) => $q->where('status', 'approved')])
+            ->withCount(['questions as approved_count' => fn ($q) => $q->forExams()->where('status', 'approved')])
             ->where(fn ($q) => $q->whereNull('exam_category_id')->orWhere('exam_category_id', $exam->exam_category_id))
             ->orderBy('name')
             ->get();

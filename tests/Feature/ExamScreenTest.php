@@ -3,6 +3,7 @@
 use App\Http\Middleware\CandidateAuth;
 use App\Models\Attempt;
 use App\Models\AttemptQuestion;
+use App\Models\AuditLog;
 use App\Models\Exam;
 use App\Models\ExamCategory;
 use App\Models\ExamPaper;
@@ -14,6 +15,7 @@ use App\Models\Question;
 use App\Models\QuestionOption;
 use App\Models\StaffCandidate;
 use App\Models\Topic;
+use App\Models\User;
 use App\Services\TabAwayService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Collection;
@@ -163,4 +165,35 @@ it('never reloads the page between questions', function () {
     expect($page)->not->toContain('location.reload')
         ->and($page)->toContain("'X-Exam-Screen': '1'")
         ->and($page)->toContain('screenBox.innerHTML = data.html');
+});
+
+it('shows the score as soon as the candidate submits, only when the exam says so', function (bool $showScore) {
+    $w = screenExam();
+    $w['registration']->exam->update(['show_score_on_submit' => $showScore]);
+    examScreen($w)->post(route('candidate.exam.section-begin'));
+    examScreen($w)->post(route('candidate.exam.next'), ['question' => $w['aqs'][0]->id, 'selected' => [rightOption($w['aqs'][0])]]);
+    examScreen($w)->post(route('candidate.exam.next'), ['question' => $w['aqs'][1]->id, 'selected' => []]);
+    examScreen($w)->post(route('candidate.exam.next'), ['question' => $w['aqs'][2]->id, 'selected' => [rightOption($w['aqs'][2])]]);
+
+    $page = $this->withSession([CandidateAuth::SESSION_KEY => $w['registration']->id, 'attempt_token' => 'tok'])->get(route('candidate.exam.finished'))->assertOk();
+
+    if ($showScore) {
+        $page->assertSee('data-instant-score', false)->assertSeeInOrder(['Your score', '2', 'out of 3', '66.67%', 'Passed']);
+    } else {
+        $page->assertDontSee('data-instant-score', false)->assertSee('The exam office will release the results.');
+    }
+})->with(['on' => true, 'off' => false]);
+
+it('lets an exam officer change what candidates see at any time, even once the exam is approved', function () {
+    $w = screenExam();
+    $exam = $w['registration']->exam;
+    $exam->update(['status' => 'approved', 'result_release' => 'hidden']);
+    $officer = User::factory()->create();
+    $officer->forceFill(['role' => 'exam_officer', 'is_active' => true, 'must_change_password' => false])->save();
+
+    $this->actingAs($officer)->get(route('officer.exams.show', $exam))->assertOk()->assertSee('data-visibility-form', false);
+    $this->put(route('officer.exams.visibility', $exam), ['result_release' => 'full_breakdown', 'show_score_on_submit' => '1'])->assertSessionHas('status');
+
+    expect($exam->fresh()->only('result_release', 'show_score_on_submit'))->toBe(['result_release' => 'full_breakdown', 'show_score_on_submit' => true])
+        ->and(AuditLog::where('action', 'officer.exams.visibility')->exists())->toBeTrue();
 });

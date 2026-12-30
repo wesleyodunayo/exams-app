@@ -9,7 +9,7 @@
 @endphp
 
 @section('content')
-<x-page-head title="Remarks" subtitle="Candidates asking for a result to be checked. A check never edits what a candidate answered." />
+<x-page-head title="Remarks" :subtitle="\App\Support\OrgType::caption('appeals')" />
 
 <nav class="mb-4 flex flex-wrap gap-2" aria-label="Filter requests">
     @foreach ($tabs as $key => $label)
@@ -34,17 +34,17 @@
         <label for="q" class="field-label">Reference</label>
         <input id="q" name="q" value="{{ $term }}" placeholder="Search by reference" class="field-sm font-mono">
     </div>
-    <button type="submit" class="btn btn-neutral btn-sm">Filter</button>
+    <button type="submit" class="btn btn-outline btn-sm">Filter</button>
 </form>
 
 <section class="panel overflow-x-auto">
     @if ($appeals->isEmpty())
-        <p class="text-sm {{ $muted }}">{{ $tab === 'todo' ? 'Nothing is waiting. Requests from candidates appear here.' : 'No requests match.' }}</p>
+        <p class="text-sm {{ $muted }}">{{ $tab === 'todo' ? 'Nothing is waiting. Requests from '.\App\Support\OrgType::people().' appear here.' : 'No requests match.' }}</p>
     @else
         <table class="ledger w-full text-left text-sm">
             <thead>
                 <tr class="border-b border-slate-200 text-xs font-semibold {{ $muted }} dark:border-slate-700">
-                    <th class="py-2 pr-2">Reference</th><th class="px-2 py-2">Candidate</th><th class="px-2 py-2">Exam</th><th class="px-2 py-2">What it is about</th><th class="px-2 py-2">Sent</th><th class="px-2 py-2">Status</th>
+                    <th class="py-2 pr-2">Reference</th><th class="px-2 py-2">{{ ucfirst(\App\Support\OrgType::person()) }}</th><th class="px-2 py-2">Exam</th><th class="px-2 py-2">What it is about</th><th class="px-2 py-2">Sent</th><th class="px-2 py-2">Status</th>
                 </tr>
             </thead>
             <tbody>
@@ -55,7 +55,7 @@
                     <td class="px-2 py-2.5"><div class="font-semibold">{{ $c?->full_name ?? '–' }}</div><div class="font-mono text-xs {{ $muted }}">{{ $c?->file_number ?? $c?->application_number }}</div></td>
                     <td class="px-2 py-2.5">{{ $a->exam->title }}</td>
                     <td class="max-w-[16rem] px-2 py-2.5">{{ $a->categoryLabel() }}</td>
-                    <td class="whitespace-nowrap px-2 py-2.5">{{ $a->submitted_at->format('j M Y') }}<div class="text-xs {{ $muted }}">{{ $a->raised_via === 'office' ? 'logged by office' : 'by candidate' }}</div></td>
+                    <td class="whitespace-nowrap px-2 py-2.5">{{ $a->submitted_at->format('j M Y') }}<div class="text-xs {{ $muted }}">{{ $a->raised_via === 'office' ? 'logged by office' : 'by '.\App\Support\OrgType::person() }}</div></td>
                     <td class="px-2 py-2.5"><span class="chip {{ $chip[$a->status] ?? 'chip-neutral' }}">{{ $a->statusLabel() }}</span></td>
                 </tr>
             @endforeach
@@ -65,6 +65,6 @@
     @endif
 </section>
 @if ($canAct)
-    <p class="mt-4 text-sm {{ $muted }}">To log a request for a candidate who came to the office, open the exam's results, find the candidate and use the link on their review page.</p>
+    <p class="mt-4 text-sm {{ $muted }}">To log a request for {{ \App\Support\OrgType::aPerson() }} who came to the office, open the exam's results, find the {{ \App\Support\OrgType::person() }} and use the link on their review page.</p>
 @endif
 @endsection

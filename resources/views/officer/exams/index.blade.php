@@ -3,19 +3,19 @@
 @section('title', 'Exams')
 
 @section('content')
-<x-page-head title="Exams" subtitle="Set up an exam, add its sections and timers, then send it for review.">
+<x-page-head title="Exams" :subtitle="\App\Support\OrgType::caption('exams')">
     <x-slot:actions><a href="{{ route('officer.exams.create') }}" class="btn btn-primary">New exam</a></x-slot:actions>
 </x-page-head>
 
-<div class="mb-4 flex flex-wrap gap-2">
+<nav class="tabs mb-4" aria-label="Status">
     @php
         $chips = ['' => 'All', 'draft' => 'Draft', 'in_review' => 'In review', 'approved' => 'Approved', 'scheduled' => 'Scheduled', 'closed' => 'Closed'];
     @endphp
     @foreach ($chips as $value => $label)
         <a href="{{ route('officer.exams.index', $value ? ['status' => $value] : []) }}"
-           class="pill {{ ($status ?? '') === $value ? 'pill-on' : '' }}">{{ $label }}</a>
+           class="tab {{ ($status ?? '') === $value ? 'tab-on' : '' }}">{{ $label }}</a>
     @endforeach
-</div>
+</nav>
 
 <div class="panel overflow-x-auto">
     @if ($exams->isEmpty())

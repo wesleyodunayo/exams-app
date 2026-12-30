@@ -9,7 +9,7 @@
 @endphp
 
 @section('content')
-<x-page-head :title="$section->title" subtitle="Each sitting gets its own paper, drawn at random from the topics below. Say how many questions to draw from each topic, so every paper has the same shape." :back="route('officer.exams.show', $exam)" :back-label="$exam->title" />
+<x-page-head :title="$section->title" :subtitle="\App\Support\OrgType::caption('blueprint', ['topics' => 'topics', 'topic' => 'topic'])" :back="route('officer.exams.show', $exam)" :back-label="$exam->title" />
 
 @include('officer.exams.partials.section-tabs')
 
@@ -78,11 +78,11 @@
             if (!draw) { hint.textContent = ''; hint.className = 'px-2 py-2.5 text-xs font-semibold pool-hint'; return; }
             const ratio = pool / draw;
             hint.textContent = ratio >= 1.5 ? (ratio.toFixed(1) + '× ✓') : ratio >= 1 ? (ratio.toFixed(1) + '× (a little thin)') : 'Not enough questions';
-            hint.className = 'px-2 py-2.5 text-xs font-semibold pool-hint ' + (ratio >= 1.5 ? 'text-green-700 dark:text-green-400' : ratio >= 1 ? 'text-amber-700 dark:text-amber-400' : 'text-red-700 dark:text-red-400');
+            hint.className = 'px-2 py-2.5 text-xs font-semibold pool-hint ' + (ratio >= 1.5 ? 'text-emerald-700 dark:text-emerald-400' : ratio >= 1 ? 'text-amber-700 dark:text-amber-400' : 'text-red-700 dark:text-red-400');
         });
         const need = +line.dataset.need;
         line.textContent = total + ' of ' + need + ' questions';
-        line.className = 'text-sm font-semibold ' + (total === need ? 'text-green-700 dark:text-green-400' : 'text-amber-700 dark:text-amber-400');
+        line.className = 'text-sm font-semibold ' + (total === need ? 'text-emerald-700 dark:text-emerald-400' : 'text-amber-700 dark:text-amber-400');
     }
     inputs.forEach(i => i.addEventListener('input', refresh));
     refresh();

@@ -13,6 +13,7 @@ use App\Models\RegistrationLog;
 use App\Support\Audit;
 use App\Support\DocumentStorage;
 use App\Support\MailGate;
+use App\Support\OrgType;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -183,7 +184,7 @@ class ApplicantReviewController extends Controller
             RegistrationLog::record($exam->id, 'applicant_approved', $applicant->application_number, null, $registration->id);
         });
 
-        return $this->back($applicant, 'status', 'Approved and added to the '.$exam->title.' candidate list.');
+        return $this->back($applicant, 'status', 'Approved and added to the '.$exam->title.' '.OrgType::person().' list.');
     }
 
     public function reject(Request $request, Applicant $applicant): RedirectResponse

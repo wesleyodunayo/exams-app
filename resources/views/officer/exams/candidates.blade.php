@@ -1,6 +1,6 @@
 @extends('layouts.staff')
 
-@section('title', 'Candidates')
+@section('title', ucfirst(\App\Support\OrgType::people()))
 
 @php
     $card = 'panel';
@@ -19,9 +19,12 @@
 @endphp
 
 @section('content')
-<x-page-head title="Candidates" :subtitle="$exam->category->name.' · the eligible list, late additions and seats.'" :back="route('officer.exams.show', $exam)" :back-label="$exam->title">
-    <x-slot:actions><a href="{{ route('officer.exams.sittings.index', $exam) }}" class="btn btn-outline btn-sm">Sittings</a></x-slot:actions>
+<x-page-head title="{{ ucfirst(\App\Support\OrgType::people()) }}" :subtitle="\App\Support\OrgType::caption('exam_candidates', ['category' => $exam->category->name])" :back="route('officer.exams.show', $exam)" :back-label="$exam->title">
 </x-page-head>
+
+@include('officer.exams.partials.exam-tabs')
+
+@include('officer.exams.partials.hall-banner')
 
 @if (session('import_errors'))
     <div class="mb-5 rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-800 dark:bg-red-950 dark:text-red-300" role="alert">
@@ -69,14 +72,15 @@
         @if (! $isStaffExam)
             <p class="text-sm {{ $muted }}">This is an intern exam. Interns register themselves, so there is no list to import here.</p>
         @elseif (! $closed)
-            <p class="mb-3 text-sm {{ $muted }}">Admin staff decide who is eligible. Import their list from a CSV file; another exam officer then approves it. Every candidate needs their own email address.</p>
+            <p class="mb-3 text-sm {{ $muted }}">Your organisation decides who is eligible. Import the list from an Excel (.xlsx) or CSV file{{ \App\Support\Settings::on('features.list_approval') ? '; another exam officer then approves it' : '' }}. Every {{ \App\Support\OrgType::person() }} needs their own email address. In Excel, format the phone column as text so numbers keep their leading 0.</p>
             <form method="POST" action="{{ route('officer.exams.candidates.import', $exam) }}" enctype="multipart/form-data">
                 @csrf
-                <input type="file" name="file" accept=".csv,text/csv" required
-                       class="block w-full text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-blue-700 file:px-3 file:py-1.5 file:font-semibold file:text-white hover:file:bg-blue-800">
+                <input type="file" name="file" accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" required
+                       class="block w-full">
                 <div class="mt-3 flex flex-wrap items-center gap-3">
                     <button class="btn btn-primary btn-sm">Import list</button>
-                    <a href="{{ route('officer.exams.candidates.template', $exam) }}" class="text-sm font-semibold text-blue-700 hover:underline dark:text-blue-400">Download template</a>
+                    <a href="{{ route('officer.exams.candidates.template', [$exam, 'format' => 'xlsx']) }}" class="text-sm font-semibold text-blue-700 hover:underline dark:text-blue-400">Template (Excel)</a>
+                    <a href="{{ route('officer.exams.candidates.template', $exam) }}" class="text-sm font-semibold text-blue-700 hover:underline dark:text-blue-400">Template (CSV)</a>
                 </div>
             </form>
         @endif
@@ -88,7 +92,7 @@
                         <div class="flex items-start justify-between gap-2">
                             <div class="min-w-0">
                                 <div class="truncate font-semibold">{{ $list->original_filename ?? 'List' }}</div>
-                                <div class="text-xs {{ $muted }}">{{ $list->row_count }} candidates · imported by {{ $list->importer?->name ?? '–' }} {{ $list->created_at->diffForHumans() }}</div>
+                                <div class="text-xs {{ $muted }}">{{ $list->row_count }} {{ \App\Support\OrgType::people() }} · imported by {{ $list->importer?->name ?? '–' }} {{ $list->created_at->diffForHumans() }}</div>
                             </div>
                             @if ($list->isApproved())
                                 <span class="chip chip-good shrink-0">Approved</span>
@@ -100,12 +104,12 @@
                             <div class="mt-1 text-xs {{ $muted }}">Approved by {{ $list->approver?->name ?? '–' }} · locked</div>
                         @else
                             <div class="mt-2 flex flex-wrap gap-2">
-                                @if ($list->imported_by === $me)
+                                @if ($list->imported_by === $me && ! auth()->user()->mayApproveOwnWork())
                                     <span class="text-xs {{ $muted }}">You imported this list, so another exam officer needs to approve it.</span>
                                 @else
-                                    <form method="POST" action="{{ route('officer.exams.lists.approve', [$exam, $list]) }}">@csrf<button class="btn btn-good !px-3 !py-1 text-xs">Approve list</button></form>
+                                    <form method="POST" action="{{ route('officer.exams.lists.approve', [$exam, $list]) }}" @if ($list->imported_by === $me) data-confirm="You imported this list. Approve and lock it yourself, without a second person checking it?" data-confirm-ok="Approve it myself" @endif>@csrf<button class="btn btn-good !px-3 !py-1 text-xs">Approve list</button></form>
                                 @endif
-                                <form method="POST" action="{{ route('officer.exams.lists.discard', [$exam, $list]) }}" onsubmit="return confirm('Discard this list and its candidates?')">@csrf @method('DELETE')<button class="{{ $mini }} text-red-700 dark:text-red-400">Discard</button></form>
+                                <form method="POST" action="{{ route('officer.exams.lists.discard', [$exam, $list]) }}" data-confirm="Discard this list and its {{ \App\Support\OrgType::people() }}?">@csrf @method('DELETE')<button class="{{ $mini }} text-red-700 dark:text-red-400">Discard</button></form>
                             </div>
                         @endif
                     </li>
@@ -136,27 +140,29 @@
         @if ($waiting > 0 && $openSittings->isNotEmpty() && ! $closed)
             <form method="POST" action="{{ route('officer.exams.candidates.auto-assign', $exam) }}" class="mt-4 border-t border-slate-200 pt-4 dark:border-slate-700">
                 @csrf
-                <p class="mb-2 text-sm {{ $muted }}">{{ $waiting }} approved candidate(s) have no sitting yet.</p>
+                <p class="mb-2 text-sm {{ $muted }}">{{ $waiting }} approved {{ \App\Support\OrgType::person() }}(s) have no sitting yet.</p>
                 <button class="btn btn-primary btn-sm">Assign them automatically</button>
-                <p class="mt-1 text-xs {{ $muted }}">Fills the sittings in date order, by file number, with seats from 1.</p>
+                <p class="mt-1 text-xs {{ $muted }}">Fills the sittings in date order, by {{ \App\Support\OrgType::idWord() }}, with seats from 1.</p>
             </form>
         @endif
     </section>
 
     {{-- Late addition --}}
     <section class="{{ $card }}">
-        <h2 class="mb-2 text-lg font-bold">Add a late candidate</h2>
+        <h2 class="mb-2 text-lg font-bold">Add a late {{ \App\Support\OrgType::person() }}</h2>
         @if (! $isStaffExam)
             <p class="text-sm {{ $muted }}">Not available for intern exams.</p>
         @elseif ($closed)
             <p class="text-sm {{ $muted }}">This exam is closed.</p>
         @else
             <p class="mb-3 text-sm {{ $muted }}">For someone missed from the list. A reason is required and is logged.</p>
-            <details {{ $errors->has('file_number') || $errors->has('reason') || $errors->has('email') ? 'open' : '' }}>
-                <summary class="cursor-pointer text-sm font-semibold text-blue-700 dark:text-blue-400">Add one candidate</summary>
+            <button type="button" class="btn btn-outline btn-sm" data-modal-open="late-candidate">Add one {{ \App\Support\OrgType::person() }}</button>
+            <x-modal-form id="late-candidate" title="Add a late {{ \App\Support\OrgType::person() }}" :open="old('_modal') === 'late-candidate' || $errors->hasAny(['file_number', 'reason', 'email'])">
+                <p class="text-sm {{ $muted }}">A reason is required and is logged.</p>
+                <x-form-errors />
                 <form method="POST" action="{{ route('officer.exams.candidates.add', $exam) }}" class="mt-3 space-y-2">
                     @csrf
-                    <input name="file_number" value="{{ old('file_number') }}" required maxlength="30" placeholder="File number" class="{{ $input }} w-full uppercase">
+                    <input name="file_number" value="{{ old('file_number') }}" required maxlength="30" placeholder="{{ ucfirst(\App\Support\OrgType::idWord()) }}" class="{{ $input }} w-full uppercase">
                     <div class="grid grid-cols-2 gap-2">
                         <input name="surname" value="{{ old('surname') }}" required placeholder="Surname" class="{{ $input }}">
                         <input name="first_name" value="{{ old('first_name') }}" required placeholder="First name" class="{{ $input }}">
@@ -167,41 +173,41 @@
                         <input name="email" type="email" value="{{ old('email') }}" required placeholder="Email" class="{{ $input }}">
                     </div>
                     <input name="reason" value="{{ old('reason') }}" required maxlength="500" placeholder="Reason for adding" class="{{ $input }} w-full">
-                    <button class="btn btn-primary btn-sm w-full">Add candidate</button>
+                    <button class="btn btn-primary btn-sm w-full">Add {{ \App\Support\OrgType::person() }}</button>
                 </form>
-            </details>
+            </x-modal-form>
         @endif
     </section>
 </div>
 
 {{-- Status chips and filters --}}
-<div class="mb-3 flex flex-wrap gap-2">
+<nav class="tabs mb-3" aria-label="Status">
     @foreach ($chips as $key => $label)
         @php $n = $key === 'all' ? $counts->sum() : ($counts[$key] ?? 0); @endphp
         <a href="{{ route('officer.exams.candidates.index', array_merge(request()->except(['page', 'status']), ['exam' => $exam, 'status' => $key])) }}"
-           class="pill {{ $status === $key ? 'pill-on' : '' }}">{{ $label }} <span class="opacity-70">{{ $n }}</span></a>
+           class="tab {{ $status === $key ? 'tab-on' : '' }}">{{ $label }} <span class="opacity-70">{{ $n }}</span></a>
     @endforeach
-</div>
+</nav>
 
 <form method="GET" action="{{ route('officer.exams.candidates.index', $exam) }}" class="mb-3 grid grid-cols-1 gap-2 sm:grid-cols-4">
     <input type="hidden" name="status" value="{{ $status }}">
-    <input type="search" name="q" value="{{ request('q') }}" placeholder="Search file number or name" class="{{ $input }} sm:col-span-2">
+    <input type="search" name="q" value="{{ request('q') }}" placeholder="Search {{ \App\Support\OrgType::idWord() }} or name" class="{{ $input }} sm:col-span-2">
     <select name="sitting" class="{{ $input }}">
         <option value="">All sittings</option>
         @foreach ($sittings as $s)<option value="{{ $s->id }}" @selected((string) request('sitting') === (string) $s->id)>{{ $s->name }}</option>@endforeach
     </select>
-    <button class="{{ $mini }} py-2 text-sm">Filter</button>
+    <button class="btn btn-outline btn-sm">Filter</button>
 </form>
 
 <section class="{{ $card }}">
     @if ($registrations->isEmpty())
-        <p class="text-sm {{ $muted }}">No candidates here yet.</p>
+        <p class="text-sm {{ $muted }}">No {{ \App\Support\OrgType::people() }} here yet.</p>
     @else
         <div class="overflow-x-auto">
             <table class="ledger w-full text-left text-sm">
                 <thead>
                     <tr class="border-b border-slate-200 text-xs font-semibold text-slate-500 dark:border-slate-700 dark:text-slate-400">
-                        <th class="py-2 pr-2">Candidate</th><th class="px-2 py-2">Cadre / department</th><th class="px-2 py-2">Status</th><th class="px-2 py-2">Sitting</th><th class="px-2 py-2">Seat</th><th class="px-2 py-2">Actions</th>
+                        <th class="py-2 pr-2">{{ ucfirst(\App\Support\OrgType::person()) }}</th><th class="px-2 py-2">Group / department</th><th class="px-2 py-2">Status</th><th class="px-2 py-2">Sitting</th><th class="px-2 py-2">Seat</th><th class="px-2 py-2">Actions</th>
                     </tr>
                 </thead>
                 <tbody>

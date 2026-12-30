@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Providers;
 
 use App\Support\Audit;
+use App\Support\Branding;
 use App\Support\MailBudget;
 use App\Support\Settings;
 use Illuminate\Auth\Events\Failed;
@@ -23,7 +24,8 @@ class AppServiceProvider extends ServiceProvider
     public function register(): void
     {
         // One reader of the system settings per request
-        $this->app->singleton(Settings::class);
+        $this->app->scoped(Settings::class);
+        $this->app->scoped(Branding::class);
     }
 
     /**
@@ -31,7 +33,6 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-
         // Staff sign-ins. Candidate and applicant sign-ins have their own records.
         Event::listen(Login::class, function (Login $e) {
             if ($e->guard === 'web') {

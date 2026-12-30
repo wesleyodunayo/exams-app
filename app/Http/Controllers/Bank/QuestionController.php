@@ -4,13 +4,19 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Bank;
 
+use App\Enums\AddOn;
+use App\Enums\StaffRight;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Bank\QuestionRequest;
 use App\Models\Question;
 use App\Models\Topic;
 use App\Models\User;
+use App\Support\AddOns;
+use App\Support\QuestionImages;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\View\View;
@@ -23,9 +29,10 @@ class QuestionController extends Controller
 
         $user = $request->user();
         // Reviewers land on the review queue
-        $status = $request->query('status', $user->role === 'reviewer' ? 'in_review' : 'all');
+        $status = $request->query('status', $user->hasRight(StaffRight::ReviewQuestions) && ! $user->hasRight(StaffRight::WriteQuestions) ? 'in_review' : 'all');
 
-        $base = Question::visibleTo($user);
+        $bank = Question::bankFrom($request->query('bank'));
+        $base = Question::visibleTo($user)->inBank($bank);
         $counts = (clone $base)->select('status', DB::raw('count(*) as c'))->groupBy('status')->pluck('c', 'status');
 
         $questions = (clone $base)
@@ -43,19 +50,21 @@ class QuestionController extends Controller
             'questions' => $questions,
             'status' => $status,
             'counts' => $counts,
-            'topics' => Topic::with('category')->orderBy('name')->get(),
+            'topics' => Topic::choicesFor($user),
             'myDrafts' => Question::where('created_by', $user->id)->where('status', 'draft')->count(),
+            'bank' => $bank,
+            'hasPracticeBank' => AddOns::has(AddOn::PracticeTests),
         ]);
     }
 
-    public function create(): View
+    public function create(Request $request): View
     {
         Gate::authorize('create', Question::class);
 
         return view('bank.questions.form', [
-            'question' => new Question(['type' => 'single_choice']),
+            'question' => new Question(['type' => 'single_choice', 'bank' => Question::bankFrom($request->query('bank'))]),
             'mode' => 'create',
-            'topics' => $this->topics(),
+            'topics' => Topic::choicesFor($request->user()),
         ]);
     }
 
@@ -67,13 +76,18 @@ class QuestionController extends Controller
             $data = $request->questionAttributes();
             $topic = Topic::findOrFail($data['topic_id']);
 
+            $image = $request->questionImage();
+
             $question = Question::create($data + [
                 'exam_category_id' => $topic->exam_category_id,
+                // Chosen once, when the question is written: it never moves between banks
+                'bank' => Question::bankFrom($request->input('bank')),
                 'status' => 'draft',
                 'version' => 1,
                 'created_by' => $request->user()->id,
+                'image_path' => $image instanceof UploadedFile ? QuestionImages::store($image) : null,
             ]);
-            $question->options()->createMany($request->normalizedOptions());
+            $question->options()->createMany($this->optionRows($request));
 
             return $question;
         });
@@ -90,14 +104,14 @@ class QuestionController extends Controller
         return view('bank.questions.show', compact('question'));
     }
 
-    public function edit(Question $question): View|RedirectResponse
+    public function edit(Request $request, Question $question): View|RedirectResponse
     {
         Gate::authorize('update', $question);
 
         return view('bank.questions.form', [
             'question' => $question->load('options'),
             'mode' => 'edit',
-            'topics' => $this->topics(),
+            'topics' => Topic::choicesFor($request->user()),
         ]);
     }
 
@@ -105,14 +119,24 @@ class QuestionController extends Controller
     {
         Gate::authorize('update', $question);
 
+        $before = $question->options()->pluck('image_path')->push($question->image_path)->all();
+
         DB::transaction(function () use ($request, $question) {
             $data = $request->questionAttributes();
             $topic = Topic::findOrFail($data['topic_id']);
+            $image = $request->questionImage();
+
+            if ($image !== null) {
+                $data['image_path'] = $image instanceof UploadedFile ? QuestionImages::store($image) : null;
+            }
 
             $question->update($data + ['exam_category_id' => $topic->exam_category_id]);
             $question->options()->delete();
-            $question->options()->createMany($request->normalizedOptions());
+            $question->options()->createMany($this->optionRows($request));
         });
+
+        // Pictures replaced or taken away, unless an earlier version still shows them
+        QuestionImages::deleteUnused($before);
 
         return redirect()->route('bank.questions.show', $question)->with('status', 'Question saved.');
     }
@@ -195,7 +219,7 @@ class QuestionController extends Controller
             ])->save();
 
             foreach ($question->options as $option) {
-                $copy->options()->create($option->only(['body', 'is_correct', 'pin_last', 'position']));
+                $copy->options()->create($option->only(['body', 'is_correct', 'pin_last', 'position', 'image_path']));
             }
 
             return $copy;
@@ -286,9 +310,18 @@ class QuestionController extends Controller
         });
     }
 
-    private function topics()
+    /**
+     * The options to save, with new pictures stored.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function optionRows(QuestionRequest $request): array
     {
-        return Topic::with('category')->orderBy('name')->get();
+        return array_map(function (array $option) {
+            $image = Arr::pull($option, 'image');
+
+            return $option + ['image_path' => $image instanceof UploadedFile ? QuestionImages::store($image) : $image];
+        }, $request->normalizedOptions());
     }
 
     private function back(Question $question, string $message): RedirectResponse

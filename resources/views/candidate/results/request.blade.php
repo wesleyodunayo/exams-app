@@ -9,14 +9,14 @@
 
 @section('content')
 <h1 class="text-3xl">See my results</h1>
-<p class="mt-2 text-slate-600 dark:text-slate-300">Enter your file number (staff) or application number (interns) and the 6-digit PIN you were given at check-in.</p>
+<p class="mt-2 text-slate-600 dark:text-slate-300">Enter your {{ \App\Support\Settings::on('features.applicant_portal') ? \App\Support\OrgType::idWord().' or application number' : \App\Support\OrgType::idWord() }} and the 6-digit PIN you were given at check-in.</p>
 
-@if (session('status'))<div class="mt-5 rounded-lg border border-green-300 bg-green-50 px-3.5 py-2.5 text-sm text-green-900 dark:border-green-700 dark:bg-green-950 dark:text-green-200" role="status">{{ session('status') }}</div>@endif
+@if (session('status'))<div class="mt-5 rounded-lg border border-emerald-300 bg-emerald-50 px-3.5 py-2.5 text-sm text-emerald-900 dark:border-emerald-700 dark:bg-emerald-950 dark:text-emerald-200" role="status">{{ session('status') }}</div>@endif
 @if ($errors->any())<div class="alert-error" role="alert">{{ $errors->first() }}</div>@endif
 
 <form method="POST" action="{{ route('myresults.pin') }}" id="pin-form" autocomplete="off">
     @csrf
-    <label for="exam_number" class="field-label">File number or application number</label>
+    <label for="exam_number" class="field-label">{{ \App\Support\Settings::on('features.applicant_portal') ? ucfirst(\App\Support\OrgType::idWord()).' or application number' : ucfirst(\App\Support\OrgType::idWord()) }}</label>
     <input id="exam_number" name="exam_number" value="{{ old('exam_number') }}" required autofocus maxlength="30" autocomplete="off" autocapitalize="characters" spellcheck="false" class="field">
 
     <label for="pin" class="field-label">6-digit PIN</label>

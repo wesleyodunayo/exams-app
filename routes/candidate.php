@@ -3,6 +3,7 @@
 use App\Http\Controllers\Candidate\CandidateDashboardController;
 use App\Http\Controllers\Candidate\CandidateLoginController;
 use App\Http\Controllers\Candidate\ExamTakeController;
+use App\Http\Controllers\QuestionImageController;
 use App\Http\Middleware\CandidateAuth;
 use Illuminate\Support\Facades\Route;
 
@@ -19,9 +20,16 @@ Route::prefix('exam')->name('candidate.')->group(function () {
         Route::post('take/section', [ExamTakeController::class, 'beginSection'])->name('exam.section-begin');
         Route::post('take/answer', [ExamTakeController::class, 'answer'])->name('exam.answer');
         Route::post('take/next', [ExamTakeController::class, 'next'])->name('exam.next');
+        Route::post('take/go', [ExamTakeController::class, 'go'])->name('exam.go');
+        Route::post('take/flag', [ExamTakeController::class, 'flag'])->name('exam.flag');
+        Route::post('take/finish', [ExamTakeController::class, 'finish'])->name('exam.finish');
         Route::post('take/event', [ExamTakeController::class, 'event'])->name('exam.event');
+        Route::post('take/snapshot', [ExamTakeController::class, 'snapshot'])->name('exam.snapshot');
+        Route::post('take/sound', [ExamTakeController::class, 'sound'])->name('exam.sound');
         Route::get('take/state', [ExamTakeController::class, 'state'])->name('exam.state');
         Route::get('finished', [ExamTakeController::class, 'finished'])->name('exam.finished');
+        Route::get('take/images/questions/{question}', [QuestionImageController::class, 'candidateQuestion'])->name('exam.image.question');
+        Route::get('take/images/options/{option}', [QuestionImageController::class, 'candidateOption'])->name('exam.image.option');
         Route::post('logout', [CandidateLoginController::class, 'destroy'])->name('logout');
     });
 });

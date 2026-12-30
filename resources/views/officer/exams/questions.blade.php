@@ -12,7 +12,7 @@
 @endphp
 
 @section('content')
-<x-page-head :title="$section->title" :subtitle="'Choose the '.$section->question_count.' questions every candidate will answer in this section. Only approved questions are listed.'" :back="route('officer.exams.show', $exam)" :back-label="$exam->title" />
+<x-page-head :title="$section->title" :subtitle="\App\Support\OrgType::caption('section_questions', ['count' => $section->question_count])" :back="route('officer.exams.show', $exam)" :back-label="$exam->title" />
 
 @include('officer.exams.partials.section-tabs')
 
@@ -29,7 +29,7 @@
     <section class="{{ $card }}">
         <div class="mb-3 flex items-baseline justify-between gap-3">
             <h2 class="text-lg font-semibold">Chosen for this section</h2>
-            <span class="text-sm font-semibold {{ $st['ok'] ? 'text-green-700 dark:text-green-400' : 'text-amber-700 dark:text-amber-400' }}">{{ $selected->count() }} / {{ $section->question_count }}</span>
+            <span class="text-sm font-semibold {{ $st['ok'] ? 'text-emerald-700 dark:text-emerald-400' : 'text-amber-700 dark:text-amber-400' }}">{{ $selected->count() }} / {{ $section->question_count }}</span>
         </div>
 
         @if ($selected->isEmpty())
@@ -42,7 +42,7 @@
                         <span class="mt-0.5 w-6 shrink-0 text-right text-sm font-bold {{ $muted }}">{{ $loop->iteration }}</span>
                         <div class="min-w-0 flex-1">
                             @if ($q)
-                                <a href="{{ route('bank.questions.show', $q) }}" class="text-sm font-semibold text-blue-700 hover:underline dark:text-blue-400">{{ \Illuminate\Support\Str::limit($q->stem, 120) }}</a>
+                                <a href="{{ route('bank.questions.show', $q) }}" class="text-sm font-semibold text-blue-700 hover:underline dark:text-blue-400">{{ \Illuminate\Support\Str::limit($q->stem, 120) }}</a>@if ($q->image_path)<span class="chip chip-neutral ml-1.5 align-middle"><x-icon name="image" class="h-3 w-3" />Picture</span>@endif
                                 <div class="mt-0.5 text-xs {{ $muted }}">{{ $q->topic->name }} · {{ \App\Models\Question::TYPES[$q->type] ?? $q->type }}</div>
                                 @if ($q->status !== 'approved')
                                     <div class="mt-1 text-xs font-semibold text-red-700 dark:text-red-400">{{ \App\Models\Question::STATUSES[$q->status] ?? $q->status }}: replace this question</div>
@@ -61,7 +61,7 @@
                     </li>
                 @endforeach
             </ol>
-            <p class="mt-3 text-xs {{ $muted }}">This is the base order. Candidates see the questions shuffled{{ $exam->shuffle_questions ? '' : ' only if shuffling is switched on for this exam' }}.</p>
+            <p class="mt-3 text-xs {{ $muted }}">This is the base order. {{ ucfirst(\App\Support\OrgType::people()) }} see the questions shuffled{{ $exam->shuffle_questions ? '' : ' only if shuffling is switched on for this exam' }}.</p>
         @endif
     </section>
 
@@ -78,11 +78,11 @@
                         <option value="{{ $t->id }}" @selected((string) request('topic') === (string) $t->id)>{{ $t->name }} ({{ $t->approved_count }})</option>
                     @endforeach
                 </select>
-                <button class="{{ $mini }} py-2 text-sm">Filter</button>
+                <button class="btn btn-outline btn-sm">Filter</button>
             </form>
 
             @if ($room <= 0)
-                <p class="text-sm text-green-700 dark:text-green-400">This section is full. Remove a question to make room.</p>
+                <p class="text-sm text-emerald-700 dark:text-emerald-400">This section is full. Remove a question to make room.</p>
             @elseif ($available->isEmpty())
                 <p class="text-sm {{ $muted }}">No more approved questions match. Questions already used in this exam are hidden.</p>
             @else
@@ -94,7 +94,7 @@
                                 <label class="flex cursor-pointer items-start gap-3 rounded-lg border border-slate-200 p-3 hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-700">
                                     <input type="checkbox" name="ids[]" value="{{ $q->id }}" class="mt-1 h-4 w-4 accent-blue-700">
                                     <span class="min-w-0 flex-1">
-                                        <span class="block text-sm font-semibold">{{ \Illuminate\Support\Str::limit($q->stem, 120) }}</span>
+                                        <span class="block text-sm font-semibold">{{ \Illuminate\Support\Str::limit($q->stem, 120) }}@if ($q->image_path)<span class="chip chip-neutral ml-1.5 align-middle"><x-icon name="image" class="h-3 w-3" />Picture</span>@endif</span>
                                         <span class="block text-xs {{ $muted }}">{{ $q->topic->name }} · {{ \App\Models\Question::TYPES[$q->type] ?? $q->type }}</span>
                                     </span>
                                 </label>

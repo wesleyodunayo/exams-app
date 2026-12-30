@@ -20,8 +20,9 @@
 @section('content')
 <x-page-head :title="$sitting->exam->title" :subtitle="$sitting->name.($sitting->venue ? ' · '.$sitting->venue : '').' · '.$sitting->starts_at->format('D j M, g:i A').' to '.$sitting->ends_at->format('g:i A')" :back="route('invigilator.sittings.index')" back-label="All sittings">
     <x-slot:actions>
+        <a href="{{ route('invigilator.sittings.live', $sitting) }}" class="btn btn-neutral">Live view</a>
         @if ($waiting > 0)
-            <form method="POST" action="{{ route('invigilator.sittings.admit-all', $sitting) }}" onsubmit="return confirm('Admit all {{ $waiting }} checked-in candidate(s)? They will be able to sign in.')">
+            <form method="POST" action="{{ route('invigilator.sittings.admit-all', $sitting) }}" data-confirm="Admit all {{ $waiting }} checked-in {{ \App\Support\OrgType::person() }}(s)? They will be able to sign in.">
                 @csrf
                 <button class="btn btn-good">Admit all checked in ({{ $waiting }})</button>
             </form>
@@ -45,8 +46,8 @@
 @if ($sitting->isPaused())
     <section class="mb-5 rounded-xl border-2 border-amber-400 bg-amber-50 p-5 dark:border-amber-600 dark:bg-amber-950" role="status">
         <h2 class="font-display text-xl font-bold text-amber-900 dark:text-amber-100">This sitting is paused</h2>
-        <p class="mt-1 text-sm text-amber-900 dark:text-amber-100">Since {{ $sitting->paused_at->format('g:i A') }}. Every clock is stopped and candidates see a waiting screen. Nobody is losing time. When you resume, everyone gets back exactly the time they had.</p>
-        <form method="POST" action="{{ route('invigilator.sittings.resume', $sitting) }}" class="mt-3">@csrf<button class="btn btn-primary" onclick="return confirm('Resume the sitting now?')">Resume the sitting</button></form>
+        <p class="mt-1 text-sm text-amber-900 dark:text-amber-100">Since {{ $sitting->paused_at->format('g:i A') }}. Every clock is stopped and {{ \App\Support\OrgType::people() }} see a waiting screen. Nobody is losing time. When you resume, everyone gets back exactly the time they had.</p>
+        <form method="POST" action="{{ route('invigilator.sittings.resume', $sitting) }}" class="mt-3">@csrf<button class="btn btn-primary" data-confirm="Resume the sitting now?">Resume the sitting</button></form>
     </section>
 @elseif ($sitting->status !== 'closed')
     <details class="panel mb-5" @if ($errors->has('reason') || $errors->has('seconds')) open @endif>
@@ -57,17 +58,17 @@
                 <h3 class="font-display text-lg font-bold">Pause the sitting</h3>
                 <p class="text-sm {{ $muted }}">Use it while a problem is going on and the server can still be reached. Everyone's clock stops and nobody loses time.</p>
                 <input name="reason" required minlength="5" maxlength="500" placeholder="Why? For example: network switch down" class="field" aria-label="Why the sitting is being paused">
-                <button class="btn btn-neutral" onclick="return confirm('Pause the sitting for everyone?')">Pause the sitting</button>
+                <button class="btn btn-neutral" data-confirm="Pause the sitting for everyone?">Pause the sitting</button>
             </form>
             <form method="POST" action="{{ route('invigilator.sittings.give-back', $sitting) }}" class="space-y-3 rounded-lg border border-slate-200 p-4 dark:border-slate-700">
                 @csrf
                 <h3 class="font-display text-lg font-bold">Give everyone time back</h3>
-                <p class="text-sm {{ $muted }}">After an outage you did not pause. Only candidates whose connection looks to have been lost are changed. Candidates who simply ran out of time are left alone.</p>
+                <p class="text-sm {{ $muted }}">After an outage you did not pause. Only {{ \App\Support\OrgType::people() }} whose connection looks to have been lost are changed. {{ ucfirst(\App\Support\OrgType::people()) }} who simply ran out of time are left alone.</p>
                 <div class="flex gap-2">
                     <input name="seconds" type="number" min="5" max="3600" required value="60" class="field w-28" aria-label="Seconds to give back"> <span class="self-center text-sm {{ $muted }}">seconds, at most one full timer each</span>
                 </div>
                 <input name="reason" required minlength="5" maxlength="500" placeholder="What happened?" class="field" aria-label="What happened">
-                <button class="btn btn-neutral" onclick="return confirm('Give time back to everyone who was affected?')">Give time back</button>
+                <button class="btn btn-neutral" data-confirm="Give time back to everyone who was affected?">Give time back</button>
             </form>
         </div>
     </details>
@@ -75,7 +76,7 @@
 
 {{-- Where everyone is, at a glance --}}
 <section class="{{ $card }} mb-5" aria-label="Arrival summary">
-    <div class="flex h-2.5 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-700" role="img" aria-label="Candidates by stage">
+    <div class="flex h-2.5 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-700" role="img" aria-label="{{ ucfirst(\App\Support\OrgType::people()) }} by stage">
         @foreach ($order as $key)
             @if (($counts[$key] ?? 0) > 0)<span class="{{ $seg[$key] }} block h-full" style="width: {{ round(($counts[$key] ?? 0) / $total * 100, 2) }}%"></span>@endif
         @endforeach
@@ -98,7 +99,7 @@
 <form method="GET" action="{{ route('invigilator.sittings.show', $sitting) }}" class="mb-5 flex gap-2" role="search">
     <div class="relative flex-1">
         <svg viewBox="0 0 24 24" class="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-400" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-        <input type="search" name="q" value="{{ request('q') }}" autofocus placeholder="Type a file number, application number or name" aria-label="Find a candidate" class="field !py-3.5 !pl-12 text-lg">
+        <input type="search" name="q" value="{{ request('q') }}" autofocus placeholder="Type a {{ \App\Support\OrgType::idWord() }}{{ \App\Support\Settings::on('features.applicant_portal') ? ', application number' : '' }} or name" aria-label="Find {{ \App\Support\OrgType::aPerson() }}" class="field !py-3.5 !pl-12 text-lg">
     </div>
     <button class="btn btn-primary px-7 text-lg">Find</button>
     @if (request('q'))<a href="{{ route('invigilator.sittings.show', $sitting) }}" class="btn btn-neutral">Clear</a>@endif
@@ -106,13 +107,13 @@
 
 @if ($elsewhere)
     <div class="mb-5 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-100">
-        That candidate is not in this sitting. They are assigned to <b>{{ $elsewhere->examSession?->name ?? 'no sitting' }}</b>@if ($elsewhere->examSession) ({{ $elsewhere->examSession->starts_at->format('D j M, g:i A') }})@endif.
+        That {{ \App\Support\OrgType::person() }} is not in this sitting. They are assigned to <b>{{ $elsewhere->examSession?->name ?? 'no sitting' }}</b>@if ($elsewhere->examSession) ({{ $elsewhere->examSession->starts_at->format('D j M, g:i A') }})@endif.
     </div>
 @endif
 
 <section class="{{ $card }} !p-0">
     @if ($rows->isEmpty())
-        <p class="p-5 text-sm {{ $muted }}">{{ request('q') ? 'No one matches that search in this sitting.' : 'No candidates are assigned to this sitting yet.' }}</p>
+        <p class="p-5 text-sm {{ $muted }}">{{ request('q') ? 'No one matches that search in this sitting.' : 'No '.\App\Support\OrgType::people().' are assigned to this sitting yet.' }}</p>
     @else
         <ul class="divide-y divide-slate-200 dark:divide-slate-700">
             @foreach ($rows as $r)
@@ -142,20 +143,20 @@
                                 <label class="flex items-center gap-2 text-sm font-semibold"><input type="checkbox" name="identity_confirmed" value="1" class="h-5 w-5 accent-blue-700" @disabled(! $open)> <span>ID checked</span></label>
                                 <button class="btn btn-primary btn-sm" @disabled(! $open)>Check in</button>
                             </form>
-                            <form method="POST" action="{{ route('invigilator.absent', $r) }}" onsubmit="return confirm('Mark this candidate absent?')">@csrf<button class="{{ $mini }}">Absent</button></form>
+                            <form method="POST" action="{{ route('invigilator.absent', $r) }}" data-confirm="Mark this {{ \App\Support\OrgType::person() }} absent?">@csrf<button class="{{ $mini }}">Absent</button></form>
                         @endif
 
                         @if ($r->status === 'checked_in')
                             <form method="POST" action="{{ route('invigilator.admit', $r) }}">@csrf<button class="btn btn-good btn-sm">Admit</button></form>
-                            <form method="POST" action="{{ route('invigilator.undo-check-in', $r) }}" onsubmit="return confirm('Undo this check-in? The PIN will stop working.')">@csrf<button class="{{ $mini }}">Undo</button></form>
+                            <form method="POST" action="{{ route('invigilator.undo-check-in', $r) }}" data-confirm="Undo this check-in? The PIN will stop working.">@csrf<button class="{{ $mini }}">Undo</button></form>
                         @endif
 
                         @if ($r->status === 'admitted')
-                            <form method="POST" action="{{ route('invigilator.revoke', $r) }}" onsubmit="return confirm('Withdraw this candidate’s admission?')">@csrf<button class="{{ $mini }}">Withdraw admission</button></form>
+                            <form method="POST" action="{{ route('invigilator.revoke', $r) }}" data-confirm="Withdraw this {{ \App\Support\OrgType::person() }}’s admission?">@csrf<button class="{{ $mini }}">Withdraw admission</button></form>
                         @endif
 
                         @if (in_array($r->status, ['checked_in', 'admitted'], true))
-                            <form method="POST" action="{{ route('invigilator.reissue-pin', $r) }}" onsubmit="return confirm('Issue a new PIN? The old one will stop working.')">@csrf<button class="{{ $mini }}">New PIN</button></form>
+                            <form method="POST" action="{{ route('invigilator.reissue-pin', $r) }}" data-confirm="Issue a new PIN? The old one will stop working.">@csrf<button class="{{ $mini }}">New PIN</button></form>
                         @endif
 
                         @if ($r->status === 'in_progress' || ($r->status === 'completed' && ! $sitting->exam->results_released_at))

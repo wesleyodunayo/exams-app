@@ -2,6 +2,8 @@
 
 namespace App\Enums;
 
+use App\Support\OrgType;
+
 enum StaffRole: string
 {
     case SuperAdmin = 'super_admin';
@@ -50,7 +52,7 @@ enum StaffRole: string
                 ['Exams and sections', 'Set up exams, sections, timers and the pass mark.', 'officer.exams.index'],
                 ['Exam categories', 'Cadres and levels for staff, disciplines for interns.', 'officer.categories.index'],
                 ['Eligible lists', 'Import the list from admin staff and send it for approval.', null],
-                ['Sittings and papers', 'Schedule sittings, assign candidates and seats, build the paper.', null],
+                ['Sittings and papers', 'Schedule sittings, assign '.OrgType::people().' and seats, build the paper.', null],
                 ['Results release', 'Decide when and how results are shown.', null],
             ],
             self::Author => [
@@ -63,8 +65,8 @@ enum StaffRole: string
             ],
             self::Invigilator => [
                 ['Today’s sittings', 'The sittings you are invigilating.', null],
-                ['Check-in and admit', 'Confirm identity, give out PINs and admit candidates.', null],
-                ['Unlock accounts', 'Unlock a candidate after too many wrong PINs.', null],
+                ['Check-in and admit', 'Confirm identity, give out PINs and admit '.OrgType::people().'.', null],
+                ['Unlock accounts', 'Unlock '.OrgType::aPerson().' after too many wrong PINs.', null],
             ],
             self::Committee => [
                 ['Results and rankings', 'Section scores, totals and ranks per exam.', null],

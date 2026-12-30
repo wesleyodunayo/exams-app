@@ -119,7 +119,7 @@ it('emails candidates when results are released, and says how to open the result
     $this->actingAs(examOfficer())->post(route('results.exams.release', $exam), ['notify' => 1])->assertSessionHasNoErrors();
 
     Mail::assertSent(ResultsReleasedMail::class, 2);
-    Mail::assertSent(ResultsReleasedMail::class, fn ($m) => $m->hasTo('ada@example.com') && $m->url === route('myresults.request') && str_contains($m->howTo, 'file number'));
+    Mail::assertSent(ResultsReleasedMail::class, fn ($m) => $m->hasTo('ada@example.com') && $m->url === route('myresults.request') && str_contains($m->howTo, 'candidate ID'));
     Mail::assertSent(ResultsReleasedMail::class, fn ($m) => $m->hasTo('chidi@example.com') && $m->url === route('intern.login') && str_contains($m->howTo, 'Sign in'));
 });
 

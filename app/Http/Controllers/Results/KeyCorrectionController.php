@@ -9,6 +9,7 @@ use App\Models\Exam;
 use App\Models\ExamPaperQuestion;
 use App\Models\Question;
 use App\Services\KeyCorrectionService;
+use App\Support\OrgType;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -67,7 +68,7 @@ class KeyCorrectionController extends Controller
         $message = "Answer key corrected. {$done['summary']['attempts']} attempt(s) were marked again and {$n} result(s) changed.";
 
         if ($done['held_by_limit'] > 0) {
-            $message .= " {$done['held_by_limit']} candidate(s) were not emailed because today's bulk email limit was reached. They will see the change the next time they look at their result.";
+            $message .= " {$done['held_by_limit']} ".OrgType::person()."(s) were not emailed because today's bulk email limit was reached. They will see the change the next time they look at their result.";
         }
 
         return $appeal

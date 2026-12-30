@@ -10,6 +10,7 @@ use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
+/** Topics questions are filed under. */
 class TopicController extends Controller
 {
     public function index(): View

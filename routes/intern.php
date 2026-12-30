@@ -11,7 +11,7 @@ use App\Http\Controllers\Intern\VerifyEmailController;
 use App\Http\Middleware\EnsureApplicantVerified;
 use Illuminate\Support\Facades\Route;
 
-Route::prefix('intern')->name('intern.')->group(function () {
+Route::prefix('intern')->name('intern.')->middleware('feature:applicant_portal')->group(function () {
     Route::get('register', [RegisterController::class, 'create'])->name('register');
     Route::post('register', [RegisterController::class, 'store'])->name('register.store');
     Route::get('login', [LoginController::class, 'create'])->name('login');

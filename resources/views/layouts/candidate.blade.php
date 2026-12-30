@@ -3,14 +3,18 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>@yield('title', 'Exam') · ExamSphere</title>
+@php($branding = \App\Support\Branding::current())
+<title>@yield('title', 'Exam') · {{ $branding->name() }}</title>
+@include('partials.theme-head')
 <style>
-:root{--bg:#f4f6fb;--card:#fff;--text:#1b2433;--muted:#5d6b82;--border:#d9dfeb;--accent:#2f5496;--accent-t:#fff;--bad:#c0392b;--bad-bg:#fdecea;color-scheme:light}
-@media (prefers-color-scheme:dark){:root{--bg:#0f141d;--card:#18202d;--text:#e8edf5;--muted:#9aa8bf;--border:#2b3648;--accent:#6c97e6;--accent-t:#0f141d;--bad:#ef6b5b;--bad-bg:#2c1a1a;color-scheme:dark}}
+:root{--bg:#f4f7f5;--card:#fff;--text:#131e1a;--muted:#66786f;--border:#dce4e0;--accent:#0b5a3e;--accent-t:#fff;--bad:#c0392b;--bad-bg:#fdecea;color-scheme:light}
+:root.dark{--bg:#131e1a;--card:#1f2c27;--text:#eaf0ed;--muted:#93a29b;--border:#364640;--accent:#3f9c77;--accent-t:#131e1a;--bad:#ef6b5b;--bad-bg:#2c1a1a;color-scheme:dark}
+@if ($branding->colour()):root:not(.dark){--accent:{{ $branding->colour() }}}@endif
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--text);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
 .wrap{max-width:440px;margin:0 auto;padding:32px 16px 48px}
 .brand{font-weight:700;color:var(--accent);text-align:center;margin-bottom:18px}
+.brand img{display:block;margin:0 auto 6px;max-height:56px;max-width:200px;width:auto}
 .card{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:24px}
 h1{font-size:22px;margin:0 0 6px}
 .muted,.note{color:var(--muted);font-size:14px}
@@ -29,7 +33,7 @@ input:focus{outline:2px solid var(--accent);outline-offset:1px;border-color:var(
 </head>
 <body>
 <div class="wrap">
-  <div class="brand">ExamSphere</div>
+  <div class="brand"><img src="{{ $branding->logoUrl() }}" alt="">{{ $branding->name() }}</div>
   @yield('content')
 </div>
 </body>

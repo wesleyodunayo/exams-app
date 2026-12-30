@@ -17,6 +17,7 @@ class ExamSession extends Model
             'starts_at' => 'datetime',
             'ends_at' => 'datetime',
             'paused_at' => 'datetime',
+            'allowed_networks' => 'array',
         ];
     }
 

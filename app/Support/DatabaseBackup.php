@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use Closure;
 use Generator;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -19,16 +20,13 @@ use RuntimeException;
  */
 class DatabaseBackup
 {
+    // Kept from ExamSphere, so its backups can be restored here
     public const FORMAT = 'examsphere-backup';
 
     private const MAGIC = "ESBACKUP1\n";
 
-    private const CHUNK_BYTES = 1048576;
-
-    private const ITERATIONS = 300000;
-
     /** Rebuilt by the app itself, or only short-lived: copying them would restore nothing useful. */
-    private const SKIPPED_TABLES = ['migrations', 'sessions', 'cache', 'cache_locks', 'jobs', 'job_batches', 'failed_jobs', 'password_reset_tokens'];
+    private const SKIPPED_TABLES = ['migrations', 'sessions', 'cache', 'cache_locks', 'jobs', 'job_batches', 'failed_jobs', 'password_reset_tokens', 'prep_password_reset_tokens'];
 
     public const MIN_PASSWORD_LENGTH = 12;
 
@@ -51,11 +49,23 @@ class DatabaseBackup
      */
     public static function tables(): array
     {
-        $tables = collect(Schema::getTableListing(schemaQualified: false))
+        $tables = collect(self::schemaTables())
             ->reject(fn (string $t) => in_array($t, self::SKIPPED_TABLES, true) || str_starts_with($t, 'sqlite_'))
             ->sort()->values()->all();
 
         return self::parentsFirst($tables);
+    }
+
+    /**
+     * Every table in the schema in use.
+     *
+     * @return list<string>
+     */
+    public static function schemaTables(): array
+    {
+        $schema = DB::getDriverName() === 'pgsql' ? DB::selectOne('select current_schema() as name')->name : null;
+
+        return Schema::getTableListing($schema, schemaQualified: false);
     }
 
     /**
@@ -98,52 +108,27 @@ class DatabaseBackup
             throw new RuntimeException('Set BACKUP_PASSWORD (at least '.self::MIN_PASSWORD_LENGTH.' characters) before making a backup.');
         }
 
-        $path = tempnam(sys_get_temp_dir(), 'esbackup-');
-        $out = fopen($path, 'wb');
-        $salt = random_bytes(16);
-        $key = self::key($password, $salt, self::ITERATIONS);
-        fwrite($out, self::MAGIC.$salt.pack('N', self::ITERATIONS));
-
-        $zip = deflate_init(ZLIB_ENCODING_GZIP, ['level' => 9]);
-        $pending = '';
-        $index = 0;
-        $flush = function (string $compressed, bool $last = false) use (&$pending, &$index, $out, $key, $salt) {
-            $pending .= $compressed;
-
-            // Full pieces go out as they fill; the last piece (whatever is left, even nothing) is marked
-            while (strlen($pending) > self::CHUNK_BYTES || (! $last && strlen($pending) === self::CHUNK_BYTES)) {
-                fwrite($out, self::seal(substr($pending, 0, self::CHUNK_BYTES), $key, $salt, $index++, false));
-                $pending = substr($pending, self::CHUNK_BYTES);
-            }
-
-            if ($last) {
-                fwrite($out, self::seal($pending, $key, $salt, $index++, true));
-                $pending = '';
-            }
-        };
-
         $tables = self::tables();
         $rows = 0;
-        $line = fn (array $data) => $flush(deflate_add($zip, json_encode($data, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)."\n", ZLIB_NO_FLUSH));
 
-        $line([
-            'type' => 'header', 'format' => self::FORMAT, 'version' => 1,
-            'created_at' => now()->toIso8601String(), 'driver' => DB::getDriverName(),
-            'last_migration' => self::lastMigration(), 'tables' => $tables,
-        ]);
+        $path = SealedFile::write(self::MAGIC, $password, function (Closure $line) use ($tables, &$rows) {
+            $line([
+                'type' => 'header', 'format' => self::FORMAT, 'version' => 1,
+                'created_at' => now()->toIso8601String(), 'driver' => DB::getDriverName(),
+                'last_migration' => self::lastMigration(), 'tables' => $tables,
+            ]);
 
-        foreach ($tables as $table) {
-            $line(['type' => 'table', 'name' => $table]);
+            foreach ($tables as $table) {
+                $line(['type' => 'table', 'name' => $table]);
 
-            foreach (self::rowsOf($table) as $row) {
-                $line(['type' => 'row', 'data' => self::encodeRow((array) $row)]);
-                $rows++;
+                foreach (self::rowsOf($table) as $row) {
+                    $line(['type' => 'row', 'data' => SealedFile::encodeRow((array) $row)]);
+                    $rows++;
+                }
             }
-        }
 
-        $line(['type' => 'end', 'rows' => $rows]);
-        $flush(deflate_add($zip, '', ZLIB_FINISH), true);
-        fclose($out);
+            $line(['type' => 'end', 'rows' => $rows]);
+        });
 
         return ['path' => $path, 'tables' => count($tables), 'rows' => $rows];
     }
@@ -157,7 +142,7 @@ class DatabaseBackup
      */
     public static function restore(string $path, string $password): array
     {
-        $existing = array_flip(Schema::getTableListing(schemaQualified: false));
+        $existing = array_flip(self::schemaTables());
         $columns = [];
         $booleans = [];
         $counts = [];
@@ -183,7 +168,7 @@ class DatabaseBackup
 
                     if ($header === null) {
                         if ($type !== 'header' || ($entry['format'] ?? null) !== self::FORMAT) {
-                            throw new RuntimeException('This is not an ExamSphere backup.');
+                            throw new RuntimeException('This is not a backup of this app.');
                         }
                         $header = $entry;
 
@@ -202,7 +187,7 @@ class DatabaseBackup
                             continue;
                         }
 
-                        $row = self::decodeRow($entry['data']);
+                        $row = SealedFile::decodeRow($entry['data']);
                         foreach (array_keys(array_diff_key($row, $columns[$table])) as $column) {
                             $dropped[] = $table.'.'.$column;
                             unset($row[$column]);
@@ -287,76 +272,12 @@ class DatabaseBackup
      */
     public static function lines(string $path, string $password): Generator
     {
-        $in = @fopen($path, 'rb');
-
-        if (! $in) {
-            throw new RuntimeException('The backup file could not be opened.');
-        }
-
-        try {
-            $magic = fread($in, strlen(self::MAGIC));
-            if ($magic !== self::MAGIC) {
-                throw new RuntimeException('This is not an ExamSphere backup.');
-            }
-
-            $salt = (string) fread($in, 16);
-            $iterations = unpack('N', (string) fread($in, 4))[1] ?? 0;
-            $key = self::key($password, $salt, $iterations);
-            $unzip = inflate_init(ZLIB_ENCODING_GZIP);
-            $buffer = '';
-            $index = 0;
-            $sawLast = false;
-
-            while (! $sawLast && ($head = fread($in, 33)) !== false && strlen($head) === 33) {
-                ['len' => $length, 'flag' => $flag] = unpack('Nlen/Cflag', substr($head, 0, 5));
-                $nonce = substr($head, 5, 12);
-                $tag = substr($head, 17, 16);
-                $cipher = $length > 0 ? (string) fread($in, $length) : '';
-
-                $plain = openssl_decrypt($cipher, 'aes-256-gcm', $key, OPENSSL_RAW_DATA, $nonce, $tag, self::aad($salt, $index++, $flag === 1));
-
-                if ($plain === false) {
-                    throw new RuntimeException('Wrong password, or the backup file is damaged.');
-                }
-
-                $sawLast = $flag === 1;
-                $buffer .= inflate_add($unzip, $plain, $sawLast ? ZLIB_FINISH : ZLIB_SYNC_FLUSH);
-
-                while (($newline = strpos($buffer, "\n")) !== false) {
-                    yield json_decode(substr($buffer, 0, $newline), true, 512, JSON_THROW_ON_ERROR);
-                    $buffer = substr($buffer, $newline + 1);
-                }
-            }
-
-            if (! $sawLast) {
-                throw new RuntimeException('The backup is incomplete, so nothing was restored.');
-            }
-        } finally {
-            fclose($in);
-        }
-    }
-
-    private static function seal(string $plain, string $key, string $salt, int $index, bool $final): string
-    {
-        $nonce = random_bytes(12);
-        $cipher = openssl_encrypt($plain, 'aes-256-gcm', $key, OPENSSL_RAW_DATA, $nonce, $tag, self::aad($salt, $index, $final));
-
-        return pack('NC', strlen($cipher), $final ? 1 : 0).$nonce.$tag.$cipher;
-    }
-
-    /** Binds each piece to its file and its place, so pieces cannot be reordered, swapped or dropped. */
-    private static function aad(string $salt, int $index, bool $final): string
-    {
-        return self::MAGIC.$salt.pack('NC', $index, $final ? 1 : 0);
-    }
-
-    private static function key(string $password, string $salt, int $iterations): string
-    {
-        if ($iterations < 100000 || $iterations > 10000000) {
-            throw new RuntimeException('This is not an ExamSphere backup.');
-        }
-
-        return hash_pbkdf2('sha256', $password, $salt, $iterations, 32, true);
+        return SealedFile::lines($path, self::MAGIC, $password, [
+            'not_ours' => 'This is not a backup of this app.',
+            'wrong_password' => 'Wrong password, or the backup file is damaged.',
+            'incomplete' => 'The backup is incomplete, so nothing was restored.',
+            'unreadable' => 'The backup file could not be opened.',
+        ]);
     }
 
     /** Read in pages, so a large table never has to fit in memory at once. */
@@ -373,28 +294,5 @@ class DatabaseBackup
     private static function lastMigration(): ?string
     {
         return Schema::hasTable('migrations') ? DB::table('migrations')->orderByDesc('id')->value('migration') : null;
-    }
-
-    /** Text that is not valid UTF-8 (binary data) is kept as base64 so JSON can carry it. */
-    private static function encodeRow(array $row): array
-    {
-        foreach ($row as $column => $value) {
-            if (is_string($value) && ! mb_check_encoding($value, 'UTF-8')) {
-                $row[$column] = ['__base64' => base64_encode($value)];
-            }
-        }
-
-        return $row;
-    }
-
-    private static function decodeRow(array $row): array
-    {
-        foreach ($row as $column => $value) {
-            if (is_array($value) && isset($value['__base64'])) {
-                $row[$column] = base64_decode($value['__base64']);
-            }
-        }
-
-        return $row;
     }
 }

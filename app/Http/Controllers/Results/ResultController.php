@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Results;
 
+use App\Enums\AddOn;
+use App\Enums\StaffRight;
 use App\Http\Controllers\Controller;
 use App\Models\AnswerKeyCorrection;
 use App\Models\Appeal;
@@ -19,16 +21,23 @@ use App\Models\StaffCandidate;
 use App\Services\AttemptService;
 use App\Services\RankingService;
 use App\Services\ResultNotifier;
+use App\Services\ScoreDeductions;
 use App\Services\TabAwayService;
+use App\Support\AddOns;
 use App\Support\Audit;
 use App\Support\MailBudget;
 use App\Support\MailGate;
+use App\Support\OrgType;
+use App\Support\QuestionAnalytics;
+use App\Support\ResultCharts;
+use App\Support\ResultSlipPdf;
+use App\Support\Spreadsheet;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
-use Symfony\Component\HttpFoundation\StreamedResponse;
+use Symfony\Component\HttpFoundation\Response;
 
 class ResultController extends Controller
 {
@@ -81,6 +90,8 @@ class ResultController extends Controller
         })->values();
 
         $all = $rows->pluck('result');
+        $registrationCounts = ExamRegistration::where('exam_id', $exam->id)->select('status', DB::raw('count(*) as c'))->groupBy('status')->pluck('c', 'status');
+        $sittingAverages = $this->sittingAverages($rows);
 
         return view('results.show', [
             'notifications' => app(ResultNotifier::class)->summary($exam),
@@ -93,10 +104,17 @@ class ResultController extends Controller
                 'average' => $all->count() ? round($all->avg('percentage'), 1) : null,
                 'highest' => $all->count() ? (float) $all->max('percentage') : null,
             ],
-            'registrationCounts' => ExamRegistration::where('exam_id', $exam->id)->select('status', DB::raw('count(*) as c'))->groupBy('status')->pluck('c', 'status'),
-            'sittingAverages' => $this->sittingAverages($rows),
+            'registrationCounts' => $registrationCounts,
+            'sittingAverages' => $sittingAverages,
+            'charts' => [
+                'scores' => ResultCharts::scoresChart($rows),
+                'candidates' => ResultCharts::candidatesChart($registrationCounts),
+                'sections' => ResultCharts::sectionsChart($exam, $rows),
+                'sittings' => ResultCharts::sittingsChart($sittingAverages),
+            ],
             'tieSection' => $this->ranking->tieBreakSection($exam),
-            'canManage' => in_array($request->user()->role, ['exam_officer', 'super_admin'], true),
+            'canManage' => $request->user()->hasRight(StaffRight::ManageResults),
+            'canReview' => $request->user()->hasAnyRight(StaffRight::ManageResults, StaffRight::DeductMarks),
             'tiesAtCutoff' => $exam->top_n && $rows->where('shortlisted', true)->count() > $exam->top_n,
             'unfinished' => app(AttemptService::class)->unfinished($exam->id),
         ]);
@@ -131,7 +149,7 @@ class ResultController extends Controller
     /** One candidate's attempt in detail, for appeals and checking. */
     public function attempt(Attempt $attempt): View
     {
-        $attempt->load('registration.exam.sections', 'result.sections', 'events');
+        $attempt->load('registration.exam.sections', 'result.sections', 'result.deductions.madeBy', 'result.deductions.cancelledBy', 'events');
         $registration = $attempt->registration;
         $candidate = $registration->candidate;
 
@@ -148,13 +166,16 @@ class ResultController extends Controller
             'appeals' => Appeal::where('exam_registration_id', $registration->id)->latest('id')->get(),
             'events' => $attempt->events()->orderBy('id')->get(),
             'absences' => app(TabAwayService::class)->absences($attempt),
+            'deductions' => app(ScoreDeductions::class),
+            'snapshots' => $attempt->snapshots()->orderBy('taken_at')->get(),
+            'soundClips' => $attempt->soundClips()->orderBy('taken_at')->get(),
             'rank' => $attempt->result ? $this->ranking->ranked($registration->exam)->firstWhere(fn ($r) => $r['result']->id === $attempt->result->id)['rank'] ?? null : null,
         ]);
     }
 
     /**
      * Give back the marks a tab-away penalty took, with a reason. The score from the answers
-     * was never changed, so the total simply returns to it. Recorded in the audit log.
+     * was never changed, so the total returns to it, less any marks staff took off. Recorded in the audit log.
      */
     public function waivePenalty(Request $request, Result $result, AttemptService $attempts): RedirectResponse
     {
@@ -197,7 +218,7 @@ class ResultController extends Controller
             'meta' => ['total_before' => $before, 'total_after' => (float) $result->total_marks, 'penalty' => (float) $result->penalty_marks],
         ]);
 
-        return $back->with('status', 'Penalty waived. The total is back to the score from the answers.');
+        return $back->with('status', $result->deductionApplied() > 0 ? 'Penalty waived. Only the marks staff took off still count against the score from the answers.' : 'Penalty waived. The total is back to the score from the answers.');
     }
 
     private function marks(float $n): string
@@ -239,12 +260,26 @@ class ResultController extends Controller
             'question' => $questions[$s->question_id] ?? null,
             'section' => $exam->sections->firstWhere('id', $s->exam_section_id),
             'total' => (int) $s->total,
+            'correct' => (int) $s->correct,
+            'unanswered' => (int) $s->unanswered,
             'correctPct' => $s->total ? round($s->correct / $s->total * 100) : 0,
             'unansweredPct' => $s->total ? round($s->unanswered / $s->total * 100) : 0,
             'timedOutPct' => $s->total ? round($s->timed_out / $s->total * 100) : 0,
         ])->filter(fn ($r) => $r['question'])->sortBy('correctPct')->values();
 
-        return view('results.analysis', compact('exam', 'rows'));
+        $analytics = AddOns::has(AddOn::QuestionAnalytics) && $rows->isNotEmpty() ? QuestionAnalytics::forExam($exam) : null;
+
+        return view('results.analysis', [
+            'exam' => $exam,
+            'rows' => $rows,
+            'analytics' => $analytics,
+            'hasAnalytics' => AddOns::has(AddOn::QuestionAnalytics),
+            'figures' => ResultCharts::analysisFigures($rows),
+            'charts' => [
+                'difficulty' => ResultCharts::difficultyChart($rows),
+                'answers' => ResultCharts::answersChart($exam, $rows),
+            ],
+        ]);
     }
 
     // ---- Release ----
@@ -264,7 +299,7 @@ class ResultController extends Controller
         if ($writing > 0) {
             $after = app(AttemptService::class)->unfinished($exam->id)->max('after');
 
-            return $this->back($exam, 'error', "{$writing} candidate(s) are still writing, so results cannot be released yet."
+            return $this->back($exam, 'error', "{$writing} ".OrgType::person().'(s) are still writing, so results cannot be released yet.'
                 .($after ? ' If they have left, their exams can be submitted from '.$after->format('g:i A, j M').'; releasing then does it for you.' : ''));
         }
 
@@ -284,14 +319,14 @@ class ResultController extends Controller
             $this->emailCandidates($exam);
 
             return $this->back($exam, 'status', 'Results released. Ranks and the shortlist are saved. '.match (true) {
-                $left === null => 'Emails to candidates are going out now.',
-                $left === 0 => 'Today\'s bulk email limit has been reached, so candidates will be emailed when you press "Email candidates now" after '.MailBudget::resetsAtLabel().'.',
-                default => "Emails to candidates are going out now, up to {$left} today. Anyone left over can be emailed tomorrow from this page.",
+                $left === null => 'Emails to '.OrgType::people().' are going out now.',
+                $left === 0 => 'Today\'s bulk email limit has been reached, so '.OrgType::people().' will be emailed when you press "Email '.OrgType::people().' now" after '.MailBudget::resetsAtLabel().'.',
+                default => 'Emails to '.OrgType::people()." are going out now, up to {$left} today. Anyone left over can be emailed tomorrow from this page.",
             });
         }
 
         if ($notify) {
-            return $this->back($exam, 'status', 'Results released. Ranks and the shortlist are saved, and result slips are available. Email is switched off, so candidates were not emailed.');
+            return $this->back($exam, 'status', 'Results released. Ranks and the shortlist are saved, and result slips are available. Email is switched off, so '.OrgType::people().' were not emailed.');
         }
 
         return $this->back($exam, 'status', 'Results released. Ranks and the shortlist are saved, and result slips are available.');
@@ -305,7 +340,7 @@ class ResultController extends Controller
         }
 
         if ($exam->result_release === 'hidden') {
-            return $this->back($exam, 'error', 'This exam is set to show candidates nothing, so there is nothing to tell them.');
+            return $this->back($exam, 'error', 'This exam is set to show '.OrgType::people().' nothing, so there is nothing to tell them.');
         }
 
         if (! MailBudget::canSendNotice()) {
@@ -316,7 +351,7 @@ class ResultController extends Controller
 
         $left = MailBudget::noticesLeftToday();
 
-        return $this->back($exam, 'status', 'Emails are going out to candidates who have not been told yet'
+        return $this->back($exam, 'status', 'Emails are going out to '.OrgType::people().' who have not been told yet'
             .($left === null ? '.' : ", up to {$left} more today. Anyone left over can be emailed tomorrow."));
     }
 
@@ -334,7 +369,7 @@ class ResultController extends Controller
             RegistrationLog::record($exam->id, 'results_withdrawn');
         });
 
-        return $this->back($exam, 'status', 'Release withdrawn. Results are hidden from candidates again.');
+        return $this->back($exam, 'status', 'Release withdrawn. Results are hidden from '.OrgType::people().' again.');
     }
 
     public function recalculate(Exam $exam): RedirectResponse
@@ -346,24 +381,18 @@ class ResultController extends Controller
 
     // ---- Exports and slips ----
 
-    public function export(Exam $exam): StreamedResponse
+    public function export(Request $request, Exam $exam): Response
     {
         $exam->load('sections');
         $rows = $this->rows($exam);
 
-        $header = ['Rank', 'File / application no.', 'Surname', 'First name', 'Cadre', 'Department', 'Sitting'];
+        $header = ['Rank', ucfirst(OrgType::idWord()).' / application no.', 'Surname', 'First name', 'Group', 'Department', 'Sitting'];
         foreach ($exam->sections as $s) {
             $header[] = $s->title.' (marks)';
         }
-        array_push($header, 'Score from answers', 'Tab-away penalty', 'Penalty waived', 'Total marks', 'Out of', 'Percentage', 'Result', 'Shortlisted', 'Submitted at', 'Tab-switch flags');
+        array_push($header, 'Score from answers', 'Tab-away penalty', 'Penalty waived', 'Taken off by staff', 'Total marks', 'Out of', 'Percentage', 'Result', 'Shortlisted', 'Submitted at', 'Tab-switch flags');
 
-        $filename = Str::slug($exam->title).'-results.csv';
-
-        return response()->streamDownload(function () use ($rows, $exam, $header) {
-            $out = fopen('php://output', 'w');
-            fwrite($out, "\xEF\xBB\xBF"); // so Excel reads accented names correctly
-            fputcsv($out, $header, ',', '"', '');
-
+        $lines = (function () use ($rows, $exam) {
             foreach ($rows as $row) {
                 $r = $row['result'];
                 $line = [$row['rank'], $row['number'], $row['candidate']->surname ?? '', $row['candidate']->first_name ?? '', trim(($row['candidate']->cadre ?? '').' '.($row['candidate']->level ?? '')), $row['candidate']->department ?? '', $row['sitting'] ?? ''];
@@ -372,12 +401,12 @@ class ResultController extends Controller
                     $line[] = (float) ($r->sections->firstWhere('exam_section_id', $s->id)?->marks ?? 0);
                 }
 
-                array_push($line, $r->rawMarks(), $r->penaltyApplied(), $r->hasPenalty() && $r->penalty_waived ? 'Yes' : '', (float) $r->total_marks, (float) $r->max_marks, (float) $r->percentage, $r->passed ? 'Pass' : 'Fail', $row['shortlisted'] ? 'Yes' : '', $r->attempt->submitted_at?->format('Y-m-d H:i'), $row['flags']);
-                fputcsv($out, $line, ',', '"', '');
+                array_push($line, $r->rawMarks(), $r->penaltyApplied(), $r->hasPenalty() && $r->penalty_waived ? 'Yes' : '', $r->deductionApplied(), (float) $r->total_marks, (float) $r->max_marks, (float) $r->percentage, $r->passed ? 'Pass' : 'Fail', $row['shortlisted'] ? 'Yes' : '', $r->attempt->submitted_at?->format('Y-m-d H:i'), $row['flags']);
+                yield $line;
             }
+        })();
 
-            fclose($out);
-        }, $filename, ['Content-Type' => 'text/csv']);
+        return Spreadsheet::download(Str::slug($exam->title).'-results', $header, $lines, Spreadsheet::format($request->query('format')));
     }
 
     public function print(Exam $exam): View
@@ -387,30 +416,53 @@ class ResultController extends Controller
         return view('results.print', ['exam' => $exam, 'rows' => $this->rows($exam)]);
     }
 
-    public function slips(Exam $exam): View|RedirectResponse
+    /** Every slip, to print from the browser, or as one PDF with ?format=pdf. */
+    public function slips(Request $request, Exam $exam): View|RedirectResponse|Response
     {
-        return $this->slipPages($exam, $this->rows($exam));
+        return $this->slipPages($exam, $this->rows($exam), $request->query('format') === 'pdf', max(1, $request->integer('part', 1)));
     }
 
-    public function slip(Result $result): View|RedirectResponse
+    public function slip(Request $request, Result $result): View|RedirectResponse|Response
     {
         $exam = Exam::with('sections')->findOrFail($result->exam_id);
 
-        return $this->slipPages($exam, $this->rows($exam)->filter(fn ($r) => $r['result']->id === $result->id)->values());
+        return $this->slipPages($exam, $this->rows($exam)->filter(fn ($r) => $r['result']->id === $result->id)->values(), $request->query('format') === 'pdf');
     }
 
     // ---- Helpers ----
 
-    private function slipPages(Exam $exam, $rows): View|RedirectResponse
+    private function slipPages(Exam $exam, $rows, bool $asPdf = false, int $part = 1): View|RedirectResponse|Response
     {
         if (! $exam->results_released_at) {
             return $this->back($exam, 'error', 'Release the results first. Slips are only available once results are released.');
         }
         if ($exam->result_release === 'hidden') {
-            return $this->back($exam, 'error', 'This exam is set to show candidates nothing. Change "What candidates see" on the exam to pass/fail or full breakdown to print slips.');
+            return $this->back($exam, 'error', 'This exam is set to show '.OrgType::people().' nothing. Change "What '.OrgType::people().' see" on the exam to pass/fail or full breakdown to print slips.');
         }
 
-        return view('results.slips', ['exam' => $exam->load('sections'), 'rows' => $rows]);
+        $exam->load('sections');
+
+        if ($asPdf && $rows->isEmpty()) {
+            return $this->back($exam, 'error', 'There are no results to print.');
+        }
+
+        if ($asPdf) {
+            // A large exam comes in parts of ResultSlipPdf::PER_FILE slips
+            $inParts = $rows->count() > ResultSlipPdf::PER_FILE;
+            $rows = $rows->forPage($part, ResultSlipPdf::PER_FILE)->values();
+            abort_if($rows->isEmpty(), 404);
+
+            set_time_limit(120);
+            $number = $rows->count() === 1 && ! $inParts ? $rows->first()['number'] : null;
+
+            return response(ResultSlipPdf::render($exam, $rows), 200, [
+                'Content-Type' => 'application/pdf',
+                'Content-Disposition' => 'attachment; filename="'.ResultSlipPdf::filename($exam, $number, $inParts ? $part : null).'"',
+                'Cache-Control' => 'private, no-store',
+            ]);
+        }
+
+        return view('results.slips', ['exam' => $exam, 'rows' => $rows]);
     }
 
     /** Ranked results with the candidate's details, ready for the screens and exports. */

@@ -18,7 +18,7 @@
 @endphp
 
 @section('content')
-<x-page-head :title="$mode === 'create' ? 'New exam' : 'Edit exam'" :subtitle="$mode === 'create' ? 'Set the details, the sections and the rules. You choose the questions afterwards.' : $exam->title" :back="$mode === 'create' ? route('officer.exams.index') : route('officer.exams.show', $exam)" :back-label="$mode === 'create' ? 'All exams' : 'Back to the exam'" />
+<x-page-head :title="$mode === 'create' ? 'New exam' : 'Edit exam'" :subtitle="$mode === 'create' ? \App\Support\OrgType::caption('exam_new') : $exam->title" :back="$mode === 'create' ? route('officer.exams.index') : route('officer.exams.show', $exam)" :back-label="$mode === 'create' ? 'All exams' : 'Back to the exam'" />
 
 <x-form-errors />
 
@@ -38,7 +38,7 @@
                 <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <div class="sm:col-span-2">
                         <label for="title" class="{{ $label }}">Title</label>
-                        <input id="title" name="title" value="{{ old('title', $exam->title) }}" required maxlength="255" placeholder="Nursing Officer I Promotion Examination 2026" class="{{ $input }}">
+                        <input id="title" name="title" value="{{ old('title', $exam->title) }}" required maxlength="255" placeholder="Annual Assessment 2026" class="{{ $input }}">
                     </div>
 
                     <div>
@@ -46,7 +46,7 @@
                         <select id="exam_category_id" name="exam_category_id" required class="{{ $input }}">
                             <option value="">Choose a category</option>
                             @foreach ($categories as $kind => $items)
-                                <optgroup label="{{ \App\Models\ExamCategory::KINDS[$kind] ?? $kind }}">
+                                <optgroup label="{{ \App\Support\OrgType::fill(\App\Models\ExamCategory::KINDS[$kind] ?? $kind) }}">
                                     @foreach ($items as $c)
                                         <option value="{{ $c->id }}" @selected((string) old('exam_category_id', $exam->exam_category_id) === (string) $c->id)>{{ $c->name }}</option>
                                     @endforeach
@@ -71,12 +71,12 @@
                 </div>
             </x-form-section>
 
-            <x-form-section title="Sections" hint="Every question in a section has the same mark and the same timer. Sections run in the order shown.">
+            <x-form-section title="Sections" :hint="'Every question in a section has the same mark and the same timer. Sections run in the order shown.'">
                 @if ($mode === 'create')
                     <div class="mb-4 flex flex-wrap items-center gap-2">
                         <span class="text-sm font-semibold text-slate-600 dark:text-slate-300">Start from</span>
-                        <button type="button" id="preset-staff" class="pill">Staff promotion (3 sections)</button>
-                        <button type="button" id="preset-single" class="pill">Single section (interns)</button>
+                        <button type="button" id="preset-staff" class="pill">Three sections</button>
+                        <button type="button" id="preset-single" class="pill">Single section</button>
                     </div>
                 @endif
 
@@ -108,7 +108,7 @@
                     <div>
                         <label for="top_n" class="{{ $label }}">Shortlist size (optional)</label>
                         <input id="top_n" name="top_n" type="number" min="1" value="{{ old('top_n', $exam->top_n) }}" placeholder="e.g. 10" class="{{ $input }}">
-                        <p class="{{ $hint }}">For intern exams: how many top candidates to shortlist after the pass mark.</p>
+                        <p class="{{ $hint }}">For intern exams: how many top {{ \App\Support\OrgType::people() }} to shortlist after the pass mark.</p>
                     </div>
 
                     <div>
@@ -121,26 +121,59 @@
                     </div>
 
                     <div class="sm:col-span-2">
-                        <label for="result_release" class="{{ $label }}">What candidates see after the exam</label>
+                        <label for="result_release" class="{{ $label }}">What {{ \App\Support\OrgType::people() }} see after the exam</label>
                         <select id="result_release" name="result_release" class="{{ $input }}">
                             <option value="hidden" @selected(old('result_release', $exam->result_release) === 'hidden')>Nothing until the exam officer releases results</option>
                             <option value="pass_fail" @selected(old('result_release', $exam->result_release) === 'pass_fail')>Pass or fail only, once released</option>
                             <option value="full_breakdown" @selected(old('result_release', $exam->result_release) === 'full_breakdown')>Section scores and total, once released</option>
                         </select>
+                        <p class="{{ $hint }}">You can change this at any time, even after results are released, from the exam's page.</p>
                     </div>
+
+                    <label class="flex items-start gap-2.5 text-sm sm:col-span-2">
+                        <input type="hidden" name="show_score_on_submit" value="0">
+                        <input type="checkbox" name="show_score_on_submit" value="1" @checked(old('show_score_on_submit', $exam->show_score_on_submit)) class="mt-0.5 h-4 w-4 accent-blue-700">
+                        <span><span class="font-semibold">Show the score as soon as they submit</span><span class="block {{ $hint }} mt-0">Each {{ \App\Support\OrgType::person() }} sees their marks, percentage and whether they passed on the screen after submitting, without waiting for results to be released. Good for class tests.</span></span>
+                    </label>
                 </div>
             </x-form-section>
 
-            <x-form-section title="Exam screen" hint="How candidates move through the paper.">
+            @if (\App\Support\CentreNetwork::enabled())
+                <x-form-section title="Exam centre network" hint="{{ ucfirst(\App\Support\OrgType::people()) }} can only sign in and answer from these addresses. A sitting can have its own list instead.">
+                    @include('officer.exams.partials.networks-field', ['label' => 'Allowed addresses', 'value' => $exam->allowed_networks, 'hint' => 'Leave empty to allow any address.'])
+                </x-form-section>
+            @endif
+
+            <x-form-section title="Exam screen" hint="How {{ \App\Support\OrgType::people() }} move through the paper.">
+                @php($movement = old('movement', $exam->movement()))
+                <fieldset class="-mx-2 mb-4 space-y-1" id="movement">
+                    <legend class="mx-2 mb-1 text-sm font-semibold">Timing and moving between questions</legend>
+                    @foreach (\App\Models\Exam::MOVEMENT as $value => [, , $title, $text])
+                        <label class="flex cursor-pointer items-start gap-3 rounded-lg p-2 hover:bg-slate-50 dark:hover:bg-slate-700">
+                            <input type="radio" name="movement" value="{{ $value }}" @checked($movement === $value) class="mt-0.5 h-5 w-5 shrink-0 accent-blue-700">
+                            <span><b class="block">{{ $title }}</b><span class="text-sm text-slate-600 dark:text-slate-300">{{ \App\Support\OrgType::fill($text) }}</span></span>
+                        </label>
+                    @endforeach
+                </fieldset>
+
+                <div id="duration-field" class="mb-4 {{ $movement === 'per_question' ? 'hidden' : '' }}">
+                    <label for="duration_minutes" class="mb-1 block text-sm font-semibold">Time limit for the whole exam</label>
+                    <div class="flex items-center gap-2">
+                        <input id="duration_minutes" name="duration_minutes" type="number" min="1" max="600" value="{{ old('duration_minutes', $exam->duration_minutes) }}" class="{{ $input }} w-28">
+                        <span class="text-sm text-slate-600 dark:text-slate-300">minutes, before any extra-time allowance</span>
+                    </div>
+                </div>
+
                 <div class="-mx-2 space-y-1">
                     @foreach ([
-                        ['shuffle_questions', 'Shuffle questions', 'Each candidate sees the questions of a section in a different order.'],
-                        ['shuffle_options', 'Shuffle answer options', 'Each candidate sees the options of a question in a different order.'],
-                        ['forward_only', 'Forward only', 'Candidates cannot go back to earlier questions.'],
+                        ['shuffle_questions', 'Shuffle questions', 'Each '.\App\Support\OrgType::person().' sees the questions of a section in a different order.'],
+                        ['shuffle_options', 'Shuffle answer options', 'Each '.\App\Support\OrgType::person().' sees the options of a question in a different order.'],
+                        ...(\App\Support\AddOns::has(\App\Enums\AddOn::WebcamSnapshots) ? [['webcam_snapshots', 'Take webcam photos', 'A small photo of each '.\App\Support\OrgType::person().' at the start, then every few minutes, and when they come back to the exam tab. '.ucfirst(\App\Support\OrgType::people()).' with no camera still write. Photos are kept for '.\App\Support\Snapshots::KEEP_DAYS.' days.']] : []),
+                        ...(\App\Support\AddOns::has(\App\Enums\AddOn::SoundClips) ? [['sound_clips', 'Keep sound clips', 'Listens to each '.\App\Support\OrgType::person().'\'s microphone throughout, and keeps a short clip only when there is talking or noise. '.ucfirst(\App\Support\OrgType::people()).' with no microphone still write. Clips are kept for '.\App\Support\SoundClips::KEEP_DAYS.' days.']] : []),
                     ] as [$field, $title, $text])
                         <label class="flex cursor-pointer items-start gap-3 rounded-lg p-2 hover:bg-slate-50 dark:hover:bg-slate-700">
                             <input type="checkbox" name="{{ $field }}" value="1" @checked(old($field, $exam->{$field})) class="mt-0.5 h-5 w-5 shrink-0 accent-blue-700">
-                            <span><b class="block">{{ $title }}</b><span class="text-sm text-slate-600 dark:text-slate-300">{{ $text }}</span></span>
+                            <span><b class="block">{{ $title }}</b><span class="text-sm text-slate-600 dark:text-slate-300">{{ \App\Support\OrgType::fill($text) }}</span></span>
                         </label>
                     @endforeach
                 </div>
@@ -192,7 +225,7 @@
                     <label class="mb-1 block text-sm font-semibold">Questions</label>
                     <input name="sections[${i}][question_count]" type="number" min="1" max="500" value="${esc(d.question_count)}" required class="${inputCls}">
                 </div>
-                <div class="sm:col-span-4">
+                <div class="sm:col-span-4" data-per-question>
                     <label class="mb-1 block text-sm font-semibold">Seconds per question</label>
                     <input name="sections[${i}][seconds_per_question]" type="number" min="5" max="1800" value="${esc(d.seconds_per_question ?? 60)}" required class="${inputCls}">
                 </div>
@@ -201,7 +234,7 @@
                     <input name="sections[${i}][marks_per_question]" type="number" min="0.25" max="100" step="0.25" value="${esc(d.marks_per_question ?? 1)}" required class="${inputCls}">
                 </div>
                 <div class="sm:col-span-12">
-                    <label class="mb-1 block text-sm font-semibold">Instructions for candidates (optional)</label>
+                    <label class="mb-1 block text-sm font-semibold">Instructions for {{ \App\Support\OrgType::people() }} (optional)</label>
                     <input name="sections[${i}][instructions]" value="${esc(d.instructions)}" maxlength="2000" class="${inputCls}">
                 </div>
             </div>
@@ -212,6 +245,7 @@
             </div>
             </div>`;
         wrap.appendChild(el);
+        el.querySelector('[data-per-question]').classList.toggle('hidden', wholeExam());
         summary();
     }
 
@@ -224,10 +258,11 @@
         let q = 0, t = 0, m = 0;
         wrap.querySelectorAll('.section-row').forEach(row => {
             const c = +row.querySelector('[name$="[question_count]"]').value || 0;
-            const s = +row.querySelector('[name$="[seconds_per_question]"]').value || 0;
+            const s = wholeExam() ? 0 : +row.querySelector('[name$="[seconds_per_question]"]').value || 0;
             const k = +row.querySelector('[name$="[marks_per_question]"]').value || 0;
             q += c; t += c * s; m += c * k;
         });
+        if (wholeExam()) t = (+document.getElementById('duration_minutes').value || 0) * 60;
         const time = fmtTime(t).trim() || '0 s', marks = Math.round(m * 100) / 100;
         document.getElementById('sum-q').textContent = q;
         document.getElementById('sum-t').textContent = time;
@@ -236,7 +271,17 @@
         wrap.querySelectorAll('.section-row').forEach((row, k) => { row.querySelector('.section-no').textContent = k + 1; });
     }
 
-    function setRows(rows) { wrap.innerHTML = ''; rows.forEach(addRow); }
+    function setRows(rows) { wrap.innerHTML = ''; rows.forEach(addRow); showTiming(); }
+
+    // With one time limit for the whole exam, the seconds per question are not used
+    function wholeExam() { return document.querySelector('input[name="movement"]:checked')?.value !== 'per_question'; }
+    function showTiming() {
+        document.getElementById('duration-field').classList.toggle('hidden', !wholeExam());
+        wrap.querySelectorAll('[data-per-question]').forEach(el => el.classList.toggle('hidden', wholeExam()));
+        summary();
+    }
+    document.getElementById('movement').addEventListener('change', showTiming);
+    document.getElementById('duration_minutes').addEventListener('input', summary);
 
     wrap.addEventListener('click', e => {
         const b = e.target.closest('[data-act]');

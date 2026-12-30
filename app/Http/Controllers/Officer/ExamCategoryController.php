@@ -43,7 +43,7 @@ class ExamCategoryController extends Controller
         $request->merge(['code' => strtoupper(trim((string) $request->input('code')))]);
 
         $data = $request->validate([
-            'kind' => ['required', Rule::in(array_keys(ExamCategory::KINDS))],
+            'kind' => ['required', Rule::in(array_keys(ExamCategory::kindsFor($category?->kind)))],
             'name' => ['required', 'string', 'max:255'],
             'code' => ['required', 'string', 'max:50', Rule::unique('exam_categories', 'code')->ignore($category?->id)],
         ]);

@@ -92,7 +92,7 @@
                             <span class="min-w-0 truncate"><span class="font-semibold">{{ $doc->displayName() }}</span>@if ($doc->label && $doc->label !== $doc->original_name) <span class="text-slate-500 dark:text-slate-400">· {{ $doc->original_name }}</span>@endif</span>
                             <span class="flex shrink-0 gap-3">
                                 <a href="{{ route('intern.documents.file', $doc) }}" target="_blank" class="font-semibold text-blue-700 hover:underline dark:text-blue-400">View</a>
-                                <button type="submit" form="remove-doc-{{ $doc->id }}" class="font-semibold text-red-700 hover:underline dark:text-red-400" onclick="return confirm('Remove this document?')">Remove</button>
+                                <button type="submit" form="remove-doc-{{ $doc->id }}" class="font-semibold text-red-700 hover:underline dark:text-red-400" data-confirm="Remove this document?">Remove</button>
                             </span>
                         </li>
                     @endforeach
@@ -116,7 +116,7 @@
         <div class="mt-6 flex flex-wrap gap-3">
             <button type="submit" class="rounded-lg border border-blue-700 px-5 py-2.5 font-semibold text-blue-700 hover:bg-blue-50 dark:border-blue-400 dark:text-blue-400 dark:hover:bg-slate-700">Save</button>
             <button type="submit" formaction="{{ route('intern.profile.submit') }}"
-                    onclick="return confirm('Submit your application for review? You will not be able to change it unless it is returned to you.')"
+                    data-confirm="Submit your application for review? You will not be able to change it unless it is returned to you."
                     class="btn btn-primary">Save and submit for review</button>
             <a href="{{ route('intern.dashboard') }}" class="px-3 py-2.5 font-semibold text-slate-600 hover:underline dark:text-slate-300">Back</a>
         </div>

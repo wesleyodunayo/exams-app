@@ -22,6 +22,53 @@ it('admits the requested candidates, who can all sign in with the shared PIN and
     $this->get(route('candidate.exam.take'))->assertOk()->assertSee('Begin section');
 });
 
+it('takes the requests the k6 script sends, through to the end, for each way of moving', function (string $movement) {
+    $this->artisan('exams:load-test', ['--candidates' => 1, '--questions' => 3, '--pin' => '123456', '--movement' => $movement])
+        ->expectsOutputToContain('k6 run -e URL=')
+        ->assertSuccessful();
+
+    $this->post(route('candidate.login.store'), ['exam_number' => 'LT0001', 'pin' => '123456'])->assertRedirect(route('candidate.dashboard'));
+    $this->post(route('candidate.begin'), ['agree' => 1])->assertRedirect(route('candidate.exam.take'));
+    $this->get(route('candidate.exam.take'))->assertOk()->assertSee('data-csrf=', false);
+
+    $screen = ['X-Exam-Screen' => '1'];
+    $response = $this->withHeaders($screen)->getJson('/exam/take');
+    $answered = 0;
+
+    // The same markers and steps as tests/Load/exam-load-test.k6.js
+    while (! $response->json('redirect')) {
+        $response->assertOk();
+
+        if (in_array($response->json('screen'), ['intro', 'start'], true)) {
+            $response = $this->withHeaders($screen)->post('/exam/take/section');
+
+            continue;
+        }
+
+        $html = $response->json('html');
+        preg_match('/data-question="(\d+)"/', $html, $question);
+        preg_match_all('/name="selected\[\]" value="(\d+)"/', $html, $options);
+        $choice = (int) $options[1][0];
+
+        $this->postJson('/exam/take/answer', ['question' => (int) $question[1], 'selected' => [$choice]])->assertOk()->assertJson(['saved' => true]);
+        $this->getJson('/exam/take/state?visible=1')->assertOk();
+        $answered++;
+
+        $last = str_contains($html, 'data-free="1"') && str_contains($html, 'data-is-last="1"');
+        $response = $this->withHeaders($screen)->post($last ? '/exam/take/finish' : '/exam/take/next', ['question' => (int) $question[1], 'selected' => [$choice]]);
+    }
+
+    expect($response->json('redirect'))->toEndWith('/exam/finished')
+        ->and($answered)->toBe(3)
+        ->and(Exam::first()->timing)->toBe(Exam::MOVEMENT[$movement][0]);
+    $this->get('/exam/finished')->assertOk();
+})->with(['per_question', 'whole_forward', 'whole_free']);
+
+it('rejects a way of moving it does not know', function () {
+    $this->artisan('exams:load-test', ['--movement' => 'sideways'])->expectsOutputToContain('per_question, whole_forward, whole_free')->assertFailed();
+    expect(Exam::count())->toBe(0);
+});
+
 it('removes everything it created and nothing else', function () {
     $other = ExamCategory::create(['kind' => 'staff_cadre', 'name' => 'Nurse I', 'code' => 'N1']);
     $realExam = Exam::create(['exam_category_id' => $other->id, 'title' => 'Promotion Exam', 'paper_mode' => 'fixed_set', 'pass_mark' => 50]);

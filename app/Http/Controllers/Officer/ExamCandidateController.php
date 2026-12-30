@@ -1,4 +1,6 @@
-<?php declare(strict_types=1);
+<?php
+
+declare(strict_types=1);
 
 namespace App\Http\Controllers\Officer;
 
@@ -10,16 +12,23 @@ use App\Models\ExamRegistration;
 use App\Models\ExamSession;
 use App\Models\RegistrationLog;
 use App\Models\StaffCandidate;
+use App\Support\OrgType;
+use App\Support\Settings;
+use App\Support\Spreadsheet;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
-use Symfony\Component\HttpFoundation\StreamedResponse;
+use Symfony\Component\HttpFoundation\Response;
 
 class ExamCandidateController extends Controller
 {
     private const MAX_ROWS = 2000;
+
+    /** Column names in lists made from the older template, and what they are called now */
+    private const OLD_COLUMN_NAMES = ['file_number' => 'candidate_id', 'cadre' => 'group'];
 
     public function index(Request $request, Exam $exam): View
     {
@@ -64,23 +73,17 @@ class ExamCandidateController extends Controller
         ]);
     }
 
-    public function template(Exam $exam): StreamedResponse
+    public function template(Request $request, Exam $exam): Response
     {
         $category = $exam->load('category')->category->name;
 
+        $header = ['candidate_id', 'surname', 'first_name', 'other_names', 'group', 'level', 'department', 'phone', 'email'];
         $rows = [
-            ['file_number', 'surname', 'first_name', 'other_names', 'cadre', 'level', 'department', 'phone', 'email'],
-            ['FN/0001', 'Sample', 'Candidate', '', $category, '', 'Nursing Services', '08030000001', 'sample1@example.com'],
-            ['FN/0002', 'Example', 'Person', '', $category, '', 'Pharmacy', '', 'sample2@example.com'],
+            ['C/0001', 'Sample', ucfirst(OrgType::person()), '', $category, '', 'Administration', '08030000001', 'sample1@example.com'],
+            ['C/0002', 'Example', 'Person', '', $category, '', 'Finance', '', 'sample2@example.com'],
         ];
 
-        return response()->streamDownload(function () use ($rows) {
-            $out = fopen('php://output', 'w');
-            foreach ($rows as $row) {
-                fputcsv($out, $row, ',', '"', '');
-            }
-            fclose($out);
-        }, 'eligible-list-template.csv', ['Content-Type' => 'text/csv']);
+        return Spreadsheet::download('eligible-list-template', $header, $rows, Spreadsheet::format($request->query('format')));
     }
 
     // ---- Importing and approving the list ----
@@ -93,12 +96,12 @@ class ExamCandidateController extends Controller
             return $blocked;
         }
         if ($exam->category->kind !== 'staff_cadre') {
-            return $this->back($exam, 'error', 'List import is for staff exams. Interns register themselves.');
+            return $this->back($exam, 'error', 'List import is for exams with '.OrgType::aPerson().' list. Applicants register themselves.');
         }
 
-        $request->validate(['file' => ['required', 'file', 'mimes:csv,txt', 'max:2048']]);
+        $request->validate(['file' => Spreadsheet::UPLOAD_RULES], ['file.extensions' => 'Upload a CSV or Excel (.xlsx) file.', 'file.mimes' => 'Upload a CSV or Excel (.xlsx) file.']);
 
-        [$rows, $errors] = $this->parse($request->file('file')->getRealPath(), $exam);
+        [$rows, $errors] = $this->parse($request->file('file'), $exam);
 
         if ($errors) {
             return redirect()->route('officer.exams.candidates.index', $exam)
@@ -107,7 +110,9 @@ class ExamCandidateController extends Controller
                 ->with('import_error_total', count($errors));
         }
 
-        DB::transaction(function () use ($rows, $exam, $request) {
+        $needsApproval = Settings::on('features.list_approval');
+
+        DB::transaction(function () use ($rows, $exam, $request, $needsApproval) {
             $list = EligibleList::create([
                 'exam_id' => $exam->id,
                 'original_filename' => $request->file('file')->getClientOriginalName(),
@@ -124,9 +129,18 @@ class ExamCandidateController extends Controller
             }
 
             RegistrationLog::record($exam->id, 'list_imported', count($rows).' candidates from '.$list->original_filename, null, null, $list->id);
+
+            // Without a second officer's approval, the list is approved and locked as it comes in
+            if (! $needsApproval) {
+                $list->update(['approved_by' => $request->user()->id, 'approved_at' => now(), 'locked_at' => now()]);
+                $list->registrations()->where('status', 'registered')->update(['status' => 'approved']);
+                RegistrationLog::record($exam->id, 'list_approved', $list->original_filename, null, null, $list->id);
+            }
         });
 
-        return $this->back($exam, 'status', count($rows).' candidates imported. The list needs approval from another exam officer.');
+        return $this->back($exam, 'status', $needsApproval
+            ? count($rows).' '.OrgType::people().' imported. The list needs approval from another exam officer.'
+            : count($rows).' '.OrgType::people().' imported. The list is approved and locked, so you can assign them to sittings.');
     }
 
     public function approveList(Request $request, Exam $exam, EligibleList $list): RedirectResponse
@@ -136,8 +150,8 @@ class ExamCandidateController extends Controller
         if ($list->isApproved()) {
             return $this->back($exam, 'error', 'This list is already approved.');
         }
-        // Two-person rule
-        if ($list->imported_by === $request->user()->id) {
+        // Two-person rule, unless a super admin chooses to approve their own
+        if ($list->imported_by === $request->user()->id && ! $request->user()->mayApproveOwnWork()) {
             return $this->back($exam, 'error', 'You imported this list, so someone else needs to approve it.');
         }
 
@@ -147,7 +161,7 @@ class ExamCandidateController extends Controller
             RegistrationLog::record($exam->id, 'list_approved', $list->original_filename, null, null, $list->id);
         });
 
-        return $this->back($exam, 'status', 'List approved and locked. You can now assign these candidates to sittings.');
+        return $this->back($exam, 'status', 'List approved and locked. You can now assign these '.OrgType::people().' to sittings.');
     }
 
     public function discardList(Exam $exam, EligibleList $list): RedirectResponse
@@ -155,7 +169,7 @@ class ExamCandidateController extends Controller
         abort_unless($list->exam_id === $exam->id, 404);
 
         if ($list->isApproved()) {
-            return $this->back($exam, 'error', 'An approved list is locked. Remove candidates one at a time, with a reason.');
+            return $this->back($exam, 'error', 'An approved list is locked. Remove '.OrgType::people().' one at a time, with a reason.');
         }
 
         DB::transaction(function () use ($list, $exam) {
@@ -177,7 +191,7 @@ class ExamCandidateController extends Controller
             return $blocked;
         }
         if ($exam->category->kind !== 'staff_cadre') {
-            return $this->back($exam, 'error', 'Adding by file number is for staff exams.');
+            return $this->back($exam, 'error', 'Adding one by one is for exams with '.OrgType::aPerson().' list.');
         }
 
         $request->merge([
@@ -198,8 +212,8 @@ class ExamCandidateController extends Controller
             'email' => [Rule::requiredIf(blank($known?->email)), 'nullable', 'email', 'max:255'],
             'reason' => ['required', 'string', 'max:500'],
         ], [
-            'reason.required' => 'Say why this candidate is being added.',
-            'file_number.regex' => 'That file number has characters that are not allowed.',
+            'reason.required' => 'Say why this '.OrgType::person().' is being added.',
+            'file_number.regex' => 'That '.OrgType::idWord().' has characters that are not allowed.',
             'email.required' => 'An email address is required. Result codes and decisions are sent to it.',
         ]);
 
@@ -263,10 +277,10 @@ class ExamCandidateController extends Controller
             return $blocked;
         }
 
-        $data = $request->validate(['reason' => ['required', 'string', 'max:500']], ['reason.required' => 'Say why this candidate is being removed.']);
+        $data = $request->validate(['reason' => ['required', 'string', 'max:500']], ['reason.required' => 'Say why this '.OrgType::person().' is being removed.']);
 
         if (! in_array($registration->status, ['registered', 'approved', 'assigned'], true)) {
-            return $this->back($exam, 'error', 'This candidate has already been checked in or has no active registration, so they cannot be removed here.');
+            return $this->back($exam, 'error', 'This '.OrgType::person().' has already been checked in or has no active registration, so they cannot be removed here.');
         }
 
         $label = $this->label($registration);
@@ -293,7 +307,7 @@ class ExamCandidateController extends Controller
             return $this->back($exam, 'error', 'Choose an open sitting for this exam.');
         }
         if (! in_array($registration->status, ['approved', 'assigned'], true)) {
-            return $this->back($exam, 'error', 'Only approved candidates can be assigned to a sitting.');
+            return $this->back($exam, 'error', 'Only approved '.OrgType::people().' can be assigned to a sitting.');
         }
         if ($registration->exam_session_id === $sitting->id) {
             return $this->back($exam, 'status', 'Already in that sitting.');
@@ -315,7 +329,7 @@ class ExamCandidateController extends Controller
         abort_unless($registration->exam_id === $exam->id, 404);
 
         if ($registration->status !== 'assigned') {
-            return $this->back($exam, 'error', 'This candidate is not assigned to a sitting.');
+            return $this->back($exam, 'error', 'This '.OrgType::person().' is not assigned to a sitting.');
         }
 
         $registration->update(['exam_session_id' => null, 'seat_number' => null, 'status' => 'approved']);
@@ -359,8 +373,8 @@ class ExamCandidateController extends Controller
         RegistrationLog::record($exam->id, 'auto_assigned', "{$placed} candidate(s) placed");
 
         return $this->back($exam, $left ? 'error' : 'status', $left
-            ? "{$placed} candidate(s) placed. {$left} could not be placed because the sittings are full. Add a sitting or raise a capacity."
-            : "{$placed} candidate(s) placed in sittings.");
+            ? "{$placed} ".OrgType::person()."(s) placed. {$left} could not be placed because the sittings are full. Add a sitting or raise a capacity."
+            : "{$placed} ".OrgType::person().'(s) placed in sittings.');
     }
 
     /** Extra time for a candidate who needs it. Applies to every question's timer. */
@@ -378,10 +392,10 @@ class ExamCandidateController extends Controller
         ]);
 
         if (in_array($registration->status, ['in_progress', 'completed'], true)) {
-            return $this->back($exam, 'error', 'This candidate has already started, so their timers are fixed.');
+            return $this->back($exam, 'error', 'This '.OrgType::person().' has already started, so their timers are fixed.');
         }
         if ((float) $data['multiplier'] > 1 && blank($data['reason'] ?? null)) {
-            return $this->back($exam, 'error', 'Say why this candidate needs extra time.');
+            return $this->back($exam, 'error', 'Say why this '.OrgType::person().' needs extra time.');
         }
 
         $registration->update(['extra_time_multiplier' => $data['multiplier']]);
@@ -473,13 +487,14 @@ class ExamCandidateController extends Controller
     }
 
     /** @return array{0: array, 1: string[]}  [valid rows, errors] */
-    private function parse(string $path, Exam $exam): array
+    private function parse(UploadedFile $file, Exam $exam): array
     {
         $errors = [];
         $rows = [];
 
-        $handle = fopen($path, 'r');
-        $header = fgetcsv($handle, null, ',', '"', '');
+        $lines = Spreadsheet::rows($file);
+        $header = $lines->current();
+        $lines->next();
 
         if (! $header) {
             return [[], ['The file is empty.']];
@@ -487,7 +502,10 @@ class ExamCandidateController extends Controller
 
         $header = array_map(fn ($h) => strtolower(trim(str_replace("\xEF\xBB\xBF", '', (string) $h))), $header);
 
-        foreach (['file_number', 'surname', 'first_name', 'email'] as $required) {
+        // Lists made from the older template name these columns file_number and cadre
+        $header = array_map(fn ($h) => self::OLD_COLUMN_NAMES[$h] ?? $h, $header);
+
+        foreach (['candidate_id', 'surname', 'first_name', 'email'] as $required) {
             if (! in_array($required, $header, true)) {
                 return [[], ["The file needs a \"{$required}\" column. Download the template to see the columns."]];
             }
@@ -504,7 +522,8 @@ class ExamCandidateController extends Controller
         $emails = [];
         $line = 1;
 
-        while (($cells = fgetcsv($handle, null, ',', '"', '')) !== false) {
+        for (; $lines->valid(); $lines->next()) {
+            $cells = $lines->current();
             $line++;
 
             if (count(array_filter($cells, fn ($c) => trim((string) $c) !== '')) === 0) {
@@ -519,12 +538,12 @@ class ExamCandidateController extends Controller
             $row = array_combine($header, array_map('trim', $cells));
             $rowErrors = [];
 
-            $number = strtoupper($row['file_number']);
+            $number = strtoupper($row['candidate_id']);
 
             if ($number === '' || mb_strlen($number) > 30 || ! preg_match('/^[A-Z0-9][A-Z0-9\/\-\. ]*$/', $number)) {
-                $rowErrors[] = 'the file number is missing or has characters that are not allowed';
+                $rowErrors[] = 'the '.OrgType::idWord().' is missing or has characters that are not allowed';
             } elseif (isset($seen[$number])) {
-                $rowErrors[] = "the file number {$number} appears twice in this file (first on row {$seen[$number]})";
+                $rowErrors[] = 'the '.OrgType::idWord()." {$number} appears twice in this file (first on row {$seen[$number]})";
             } elseif ($onList->has($number)) {
                 $rowErrors[] = "{$number} is already on this exam's list";
             }
@@ -534,9 +553,9 @@ class ExamCandidateController extends Controller
                 $rowErrors[] = 'the surname or first name is missing';
             }
 
-            $given = $this->norm(($row['cadre'] ?? '').' '.($row['level'] ?? ''));
+            $given = $this->norm(($row['group'] ?? '').' '.($row['level'] ?? ''));
             if ($given !== '' && $given !== $expected) {
-                $rowErrors[] = 'the cadre and level ("'.trim(($row['cadre'] ?? '').' '.($row['level'] ?? '')).'") do not match this exam\'s category ("'.$exam->category->name.'")';
+                $rowErrors[] = 'the group and level ("'.trim(($row['group'] ?? '').' '.($row['level'] ?? '')).'") do not match this exam\'s category ("'.$exam->category->name.'")';
             }
 
             $email = mb_strtolower($row['email'] ?? '');
@@ -560,6 +579,7 @@ class ExamCandidateController extends Controller
                 foreach ($rowErrors as $message) {
                     $errors[] = "Row {$line}: {$message}.";
                 }
+
                 continue;
             }
 
@@ -568,7 +588,7 @@ class ExamCandidateController extends Controller
                 'surname' => $row['surname'],
                 'first_name' => $row['first_name'],
                 'other_names' => ($row['other_names'] ?? '') ?: null,
-                'cadre' => ($row['cadre'] ?? '') ?: null,
+                'cadre' => ($row['group'] ?? '') ?: null,
                 'level' => ($row['level'] ?? '') ?: null,
                 'department' => ($row['department'] ?? '') ?: null,
                 'phone' => ($row['phone'] ?? '') ?: null,
@@ -576,10 +596,8 @@ class ExamCandidateController extends Controller
             ];
         }
 
-        fclose($handle);
-
         if (! $rows && ! $errors) {
-            $errors[] = 'The file has no candidates in it.';
+            $errors[] = 'The file has no '.OrgType::people().' in it.';
         }
 
         return [$rows, $errors];

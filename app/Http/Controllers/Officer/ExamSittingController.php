@@ -7,6 +7,8 @@ use App\Models\Exam;
 use App\Models\ExamSession;
 use App\Services\AttemptService;
 use App\Support\Audit;
+use App\Support\CentreNetwork;
+use App\Support\OrgType;
 use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -52,7 +54,7 @@ class ExamSittingController extends Controller
 
         if ($data['capacity'] < $assigned) {
             throw ValidationException::withMessages([
-                'capacity' => "{$assigned} candidates are already assigned to this sitting. Move some out before lowering the capacity.",
+                'capacity' => "{$assigned} ".OrgType::people().' are already assigned to this sitting. Move some out before lowering the capacity.',
             ]);
         }
 
@@ -75,8 +77,8 @@ class ExamSittingController extends Controller
             ]);
         }
 
-        return redirect()->route('officer.exams.sittings.index', $exam)->with('status', 'Sitting closed. Candidates can no longer sign in to it.'
-            .($submitted > 0 ? " {$submitted} unfinished ".Str::plural('exam', $submitted).' left by candidates who did not come back '.($submitted === 1 ? 'was' : 'were').' submitted with the answers saved so far.' : ''));
+        return redirect()->route('officer.exams.sittings.index', $exam)->with('status', 'Sitting closed. '.ucfirst(OrgType::people()).' can no longer sign in to it.'
+            .($submitted > 0 ? " {$submitted} unfinished ".Str::plural('exam', $submitted).' left by '.OrgType::people().' who did not come back '.($submitted === 1 ? 'was' : 'were').' submitted with the answers saved so far.' : ''));
     }
 
     public function reopen(Exam $exam, ExamSession $sitting): RedirectResponse
@@ -93,7 +95,7 @@ class ExamSittingController extends Controller
 
         if ($sitting->registrations()->where('status', '!=', 'removed')->exists()) {
             return redirect()->route('officer.exams.sittings.index', $exam)
-                ->with('error', 'Candidates are assigned to this sitting. Move them out first.');
+                ->with('error', ucfirst(OrgType::people()).' are assigned to this sitting. Move them out first.');
         }
 
         $sitting->delete();
@@ -114,7 +116,13 @@ class ExamSittingController extends Controller
             'starts_at' => ['required', 'date'],
             'ends_at' => ['required', 'date', 'after:starts_at'],
             'capacity' => ['required', 'integer', 'between:1,2000'],
+            'allowed_networks' => CentreNetwork::rules(),
         ]);
+
+        // Only sent while the network restriction is switched on; otherwise what is stored is kept
+        if (array_key_exists('allowed_networks', $data)) {
+            $data['allowed_networks'] = CentreNetwork::parse($data['allowed_networks']) ?: null;
+        }
 
         // The window must be long enough for the exam itself
         $needed = $exam->totalSeconds();
@@ -123,7 +131,7 @@ class ExamSittingController extends Controller
         if ($needed > 0 && $window < $needed) {
             $minutes = (int) ceil($needed / 60);
             throw ValidationException::withMessages([
-                'ends_at' => "The exam takes about {$minutes} minutes, so the sitting needs to be at least that long. Candidates with extra time need more.",
+                'ends_at' => "The exam takes about {$minutes} minutes, so the sitting needs to be at least that long. ".ucfirst(OrgType::people()).' with extra time need more.',
             ]);
         }
 

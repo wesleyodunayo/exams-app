@@ -37,7 +37,7 @@ class BackupController extends Controller
             'confirm' => ['required', 'in:REPLACE'],
         ], [
             'backup.required' => 'Choose the backup file to restore.',
-            'backup.max' => 'That file is too big to be an ExamSphere backup.',
+            'backup.max' => 'That file is too big to be a backup of this app.',
             'confirm.in' => 'Type REPLACE in capitals to confirm.',
             'confirm.required' => 'Type REPLACE in capitals to confirm.',
         ], ['backup_password' => 'backup password']);

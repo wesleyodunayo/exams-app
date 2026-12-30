@@ -19,6 +19,7 @@ Route::prefix('my-results')->name('myresults.')->group(function () {
     });
 
     Route::get('view', [MyResultsController::class, 'show'])->name('show');
+    Route::get('slip/{result}', [MyResultsController::class, 'slip'])->whereNumber('result')->name('slip');
     Route::post('logout', [MyResultsController::class, 'logout'])->name('logout');
 
     // Ask for a result to be checked (only for a result opened in the current reading session)

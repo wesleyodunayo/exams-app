@@ -8,11 +8,11 @@
 @endphp
 
 @section('content')
-<x-page-head title="Results" subtitle="Choose an exam to see its ranked results, export them or, for exam officers, release them to candidates." />
+<x-page-head title="Results" :subtitle="\App\Support\OrgType::caption('results')" />
 
 <section class="{{ $card }} overflow-x-auto">
     @if ($exams->isEmpty())
-        <p class="text-sm {{ $muted }}">No exam has results yet. Results appear here once candidates submit their exams.</p>
+        <p class="text-sm {{ $muted }}">No exam has results yet. Results appear here once {{ \App\Support\OrgType::people() }} submit their exams.</p>
     @else
         <div class="overflow-x-auto">
             <table class="ledger w-full text-left text-sm">

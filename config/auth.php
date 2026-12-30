@@ -1,8 +1,13 @@
 <?php
 
+use App\Models\Applicant;
+use App\Models\PrepStudent;
 use App\Models\User;
 
 return [
+
+    // Super admins of an organisation must use two-step sign-in. Switch off only for local work.
+    'staff_two_factor_required' => (bool) env('STAFF_REQUIRE_TWO_FACTOR', true),
 
     /*
     |--------------------------------------------------------------------------
@@ -47,6 +52,12 @@ return [
             'driver' => 'session',
             'provider' => 'applicants',
         ],
+
+        // Students of practice tests (an add-on), who join with an access code
+        'prep' => [
+            'driver' => 'session',
+            'provider' => 'prep_students',
+        ],
     ],
 
     /*
@@ -74,7 +85,12 @@ return [
 
         'applicants' => [
             'driver' => 'eloquent',
-            'model' => App\Models\Applicant::class,
+            'model' => Applicant::class,
+        ],
+
+        'prep_students' => [
+            'driver' => 'eloquent',
+            'model' => PrepStudent::class,
         ],
 
         // 'users' => [
@@ -106,6 +122,12 @@ return [
         'users' => [
             'provider' => 'users',
             'table' => env('AUTH_PASSWORD_RESET_TOKEN_TABLE', 'password_reset_tokens'),
+            'expire' => 60,
+            'throttle' => 60,
+        ],
+        'prep_students' => [
+            'provider' => 'prep_students',
+            'table' => 'prep_password_reset_tokens',
             'expire' => 60,
             'throttle' => 60,
         ],

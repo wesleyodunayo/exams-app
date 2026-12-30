@@ -9,6 +9,8 @@
 @section('content')
 <x-page-head title="Edit sitting" :subtitle="$sitting->name" :back="route('officer.exams.sittings.index', $exam)" back-label="Sittings" />
 
+@include('officer.exams.partials.hall-banner')
+
 <div class="panel max-w-lg">
     @if ($errors->any())
         <div class="my-3 rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-700 dark:border-red-800 dark:bg-red-950 dark:text-red-300" role="alert">{{ $errors->first() }}</div>
@@ -30,6 +32,8 @@
 
         <label for="capacity" class="mb-1 mt-3 block text-sm font-semibold">Seats</label>
         <input id="capacity" name="capacity" type="number" min="1" max="2000" value="{{ old('capacity', $sitting->capacity) }}" required class="{{ $input }}">
+
+        @include('officer.exams.partials.networks-field', ['label' => 'Allowed addresses for this sitting', 'value' => $sitting->allowed_networks, 'hint' => 'Leave empty to use the exam\'s list'.($exam->allowed_networks ? ' ('.implode(', ', $exam->allowed_networks).').' : ', which is empty, so any address works.')])
 
         <button type="submit" class="btn btn-primary mt-5 px-6">Save</button>
     </form>

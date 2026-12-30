@@ -49,11 +49,56 @@
     @case('sliders')
         <path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/>
         @break
+    @case('image')
+        <rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/>
+        @break
     @case('chat')
         <path d="M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.4-4.6A8 8 0 1 1 21 12Z"/><path d="M8.5 11h7M8.5 14h4"/>
         @break
     @case('check')
         <path d="m5 12.5 4.5 4.5L19 7.5"/>
+        @break
+    @case('sun')
+        <circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>
+        @break
+    @case('moon')
+        <path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z"/>
+        @break
+    @case('monitor')
+        <rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>
+        @break
+    @case('chevron-left')
+        <path d="m15 18-6-6 6-6"/>
+        @break
+    @case('chevron-right')
+        <path d="m9 18 6-6-6-6"/>
+        @break
+    @case('chevron-down')
+        <path d="m6 9 6 6 6-6"/>
+        @break
+    @case('building')
+        <path d="M4 21V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16M16 9h2a2 2 0 0 1 2 2v10M3 21h18M8 7h4M8 11h4M8 15h4"/>
+        @break
+    @case('activity')
+        <path d="M3 12h4l3-8 4 16 3-8h4"/>
+        @break
+    @case('tag')
+        <path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8Z"/><circle cx="7.5" cy="7.5" r="1.5"/>
+        @break
+    @case('refresh')
+        <path d="M20 11a8 8 0 0 0-14.9-3.5M4 4v4h4M4 13a8 8 0 0 0 14.9 3.5M20 20v-4h-4"/>
+        @break
+    @case('arrow-up')
+        <path d="M12 19V5M6 11l6-6 6 6"/>
+        @break
+    @case('arrow-down')
+        <path d="M12 5v14M6 13l6 6 6-6"/>
+        @break
+    @case('bell')
+        <path d="M6 9a6 6 0 1 1 12 0c0 5 2 6.5 2 6.5H4S6 14 6 9Z"/><path d="M10 19a2.2 2.2 0 0 0 4 0"/>
+        @break
+    @case('table')
+        <rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 10v10"/>
         @break
 @endswitch
 </svg>

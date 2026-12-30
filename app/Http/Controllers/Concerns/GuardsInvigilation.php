@@ -6,6 +6,7 @@ use App\Models\ExamRegistration;
 use App\Models\ExamSession;
 use App\Models\StaffCandidate;
 use App\Models\User;
+use App\Support\OrgType;
 use Illuminate\Http\Request;
 
 /** A staff member who is also a candidate in an exam cannot invigilate it or change its sitting. */
@@ -16,7 +17,7 @@ trait GuardsInvigilation
         abort_if(
             in_array($sitting->exam_id, $this->candidateExamIds($request->user()), true),
             403,
-            'You are a candidate in this exam, so you cannot invigilate it.'
+            'You are '.OrgType::aPerson().' in this exam, so you cannot invigilate it.'
         );
     }
 

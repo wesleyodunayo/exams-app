@@ -10,7 +10,7 @@
 @section('title', $editing ? 'Edit practice question' : 'Add a practice question')
 
 @section('content')
-<x-page-head :title="$editing ? 'Edit practice question' : 'Add a practice question'" subtitle="Anyone can see this question, so never use one from a real exam." :back="route('officer.practice.index')" back-label="Practice exam" />
+<x-page-head :title="$editing ? 'Edit practice question' : 'Add a practice question'" :subtitle="\App\Support\OrgType::caption('practice_question')" :back="route('officer.practice.index')" back-label="Practice exam" />
 
 <x-form-errors />
 
@@ -36,14 +36,14 @@
                 <div class="flex items-center gap-3">
                     <span class="w-5 text-center font-display font-bold text-slate-500">{{ chr(64 + $i) }}</span>
                     <input name="options[]" value="{{ $type === 'true_false' ? '' : ($options[$i - 1] ?? '') }}" maxlength="300" aria-label="Answer {{ chr(64 + $i) }}" class="field flex-1">
-                    <label class="flex shrink-0 items-center gap-1.5 text-sm"><input type="checkbox" name="correct[]" value="{{ $i }}" @checked($type !== 'true_false' && in_array($i, $correct, true)) class="h-4 w-4 accent-green-700"> Correct</label>
+                    <label class="flex shrink-0 items-center gap-1.5 text-sm"><input type="checkbox" name="correct[]" value="{{ $i }}" @checked($type !== 'true_false' && in_array($i, $correct, true)) class="h-4 w-4 accent-emerald-700"> Correct</label>
                 </div>
             @endfor
         </div>
 
         <div id="true-false-rows" class="space-y-2.5 {{ $type === 'true_false' ? '' : 'hidden' }}">
             @foreach (['True', 'False'] as $i => $label)
-                <label class="flex items-center gap-3 text-sm"><input type="radio" name="correct[]" value="{{ $i + 1 }}" @checked($type === 'true_false' && in_array($i + 1, $correct, true)) @disabled($type !== 'true_false') class="h-4 w-4 accent-green-700"> <span class="font-semibold">{{ $label }}</span> is correct</label>
+                <label class="flex items-center gap-3 text-sm"><input type="radio" name="correct[]" value="{{ $i + 1 }}" @checked($type === 'true_false' && in_array($i + 1, $correct, true)) @disabled($type !== 'true_false') class="h-4 w-4 accent-emerald-700"> <span class="font-semibold">{{ $label }}</span> is correct</label>
             @endforeach
         </div>
     </x-form-section>

@@ -31,7 +31,8 @@ class MailBudget
         DB::table('mail_daily_counts')->upsert(
             [['day' => self::today(), 'sent' => 1, 'created_at' => now(), 'updated_at' => now()]],
             ['day'],
-            ['sent' => DB::raw('sent + 1'), 'updated_at' => now()],
+            // Named with its table: PostgreSQL finds a bare "sent" ambiguous here (the new row has one too)
+            ['sent' => DB::raw('mail_daily_counts.sent + 1'), 'updated_at' => now()],
         );
     }
 

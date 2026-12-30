@@ -14,7 +14,7 @@
     </div>
 
     <div class="mb-4 text-center">
-        <img src="{{ asset('brand/examsphere-logo.png') }}" alt="ExamSphere" width="760" height="520" class="mx-auto h-14 w-auto">
+        <x-brand-stacked size="sm" />
         <h1 class="text-xl font-bold">{{ $exam->title }}</h1>
         <p class="text-sm text-slate-600">Ranked results · {{ $exam->category->name }} · pass mark {{ $num($exam->pass_mark) }}{{ $exam->pass_mark_type === 'percentage' ? '%' : ' marks' }}@if ($exam->top_n) · shortlist: top {{ $exam->top_n }}@endif · printed {{ now()->format('j M Y, g:i A') }}</p>
     </div>
@@ -37,7 +37,8 @@
                 <td class="px-2 py-1.5">{{ $row['name'] }}</td>
                 <td class="px-2 py-1.5">{{ $row['candidate']->department ?? '' }}</td>
                 @foreach ($exam->sections as $s)<td class="px-2 py-1.5 text-right tabular-nums">{{ $num($r->sections->firstWhere('exam_section_id', $s->id)?->marks ?? 0) }}</td>@endforeach
-                <td class="px-2 py-1.5 text-right font-bold tabular-nums">{{ $num($r->total_marks) }}/{{ $num($r->max_marks) }}@if ($r->penaltyApplied() > 0)<div class="text-xs font-normal">{{ $num($r->rawMarks()) }} −{{ $num($r->penaltyApplied()) }} tab*</div>@endif</td>
+                <td class="px-2 py-1.5 text-right font-bold tabular-nums">{{ $num($r->total_marks) }}/{{ $num($r->max_marks) }}@if ($r->penaltyApplied() > 0)<div class="text-xs font-normal">{{ $num($r->rawMarks()) }} −{{ $num($r->penaltyApplied()) }} tab*</div>@endif
+                    @if ($r->deductionApplied() > 0)<div class="text-xs font-normal">−{{ $num($r->deductionApplied()) }} by staff†</div>@endif</td>
                 <td class="px-2 py-1.5 text-right tabular-nums">{{ $num($r->percentage) }}</td>
                 <td class="px-2 py-1.5">{{ $r->passed ? 'Pass' : 'Fail' }}{{ $row['shortlisted'] ? ' · Shortlisted' : '' }}</td>
             </tr>
@@ -48,5 +49,6 @@
 
     @if ($rows->isEmpty())<p class="mt-4 text-sm text-slate-500">No results yet.</p>@endif
     @if ($rows->contains(fn ($row) => $row['result']->penaltyApplied() > 0))<p class="mt-3 text-xs text-slate-600">* Score from the answers, less a penalty for staying away from the exam tab too long.</p>@endif
+    @if ($rows->contains(fn ($row) => $row['result']->deductionApplied() > 0))<p class="mt-1 text-xs text-slate-600">† Marks staff took off, already out of the total. The reasons are on each result's page.</p>@endif
 </div>
 @endsection

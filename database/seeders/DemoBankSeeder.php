@@ -37,16 +37,27 @@ class DemoBankSeeder extends Seeder
         // [topic id, category id, type, stem, options as [text, correct]]
         $questions = [
             [$gk, null, 'single_choice', 'What is the capital city of Nigeria?', [['Lagos', 0], ['Abuja', 1], ['Kano', 0], ['Port Harcourt', 0]]],
-            [$gk, null, 'single_choice', 'Which body conducts general elections in Nigeria?', [['INEC', 1], ['NNPC', 0], ['CBN', 0], ['NIMC', 0]]],
+            [$gk, null, 'single_choice', 'Which of these is a renewable source of energy?', [['Coal', 0], ['Sunlight', 1], ['Diesel', 0], ['Natural gas', 0]]],
             [$gk, null, 'true_false', 'Nigeria became independent in 1960.', [['True', 1], ['False', 0]]],
             [$csr, null, 'single_choice', 'A public officer has a personal interest in a matter they are handling. They should:', [['Handle it quietly', 0], ['Declare the interest and step aside', 1], ['Ask a junior to decide', 0], ['Do nothing', 0]]],
             [$csr, null, 'single_choice', 'Before proceeding on annual leave, a staff member should:', [['Simply stop coming to work', 0], ['Inform colleagues only', 0], ['Obtain approval from the appropriate authority', 1], ['Wait until the leave ends to report', 0]]],
+            [$gk, null, 'single_choice', 'How many states are there in Nigeria?', [['30', 0], ['36', 1], ['37', 0], ['40', 0]]],
+            [$gk, null, 'single_choice', 'Which river is the longest in Nigeria?', [['River Benue', 0], ['River Niger', 1], ['River Ogun', 0], ['Cross River', 0]]],
+            [$gk, null, 'single_choice', 'What does "ICT" stand for?', [['Information and Communication Technology', 1], ['Internet Computer Training', 0], ['International Calling Technology', 0], ['Information Control Tools', 0]]],
+            [$gk, null, 'true_false', 'The naira is Nigeria\'s currency.', [['True', 1], ['False', 0]]],
+            [$gk, null, 'multi_select', 'Which of these are West African countries?', [['Ghana', 1], ['Kenya', 0], ['Senegal', 1], ['Benin', 1]]],
+            [$csr, null, 'single_choice', 'Official documents marked "Confidential" should be:', [['Shared with friends', 0], ['Kept secure and seen only by those who need them', 1], ['Posted on the notice board', 0], ['Thrown away after reading', 0]]],
+            [$csr, null, 'single_choice', 'A gift offered to influence an official decision should be:', [['Accepted quietly', 0], ['Refused and reported', 1], ['Shared with colleagues', 0], ['Accepted if it is small', 0]]],
+            [$csr, null, 'single_choice', 'The proper way to raise a complaint about a superior is to:', [['Post it on social media', 0], ['Use the official channel of communication', 1], ['Stop coming to work', 0], ['Tell the public', 0]]],
+            [$csr, null, 'true_false', 'A public officer should arrive at work on time.', [['True', 1], ['False', 0]]],
         ];
 
         if ($clinical) {
             $questions[] = [$clinical, $categoryId, 'single_choice', 'Which range is normal for an adult’s resting heart rate?', [['30–50 bpm', 0], ['60–100 bpm', 1], ['110–140 bpm', 0], ['150–180 bpm', 0]]];
             $questions[] = [$clinical, $categoryId, 'single_choice', 'Hand hygiene before patient contact mainly helps prevent:', [['Healthcare-associated infection', 1], ['Hypertension', 0], ['Dehydration', 0], ['Anaemia', 0]]];
             $questions[] = [$clinical, $categoryId, 'multi_select', 'Which of these are vital signs?', [['Temperature', 1], ['Pulse', 1], ['Eye colour', 0], ['Respiratory rate', 1]]];
+            $questions[] = [$clinical, $categoryId, 'single_choice', 'The normal adult body temperature is about:', [['35.0 °C', 0], ['37.0 °C', 1], ['39.5 °C', 0], ['41.0 °C', 0]]];
+            $questions[] = [$clinical, $categoryId, 'true_false', 'Used needles should go straight into a sharps box.', [['True', 1], ['False', 0]]];
         }
 
         $added = 0;

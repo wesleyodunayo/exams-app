@@ -11,7 +11,7 @@
 
     <div class="rounded-2xl border-2 border-slate-300 bg-white p-6 text-slate-900 print:rounded-none print:border-black">
         <div class="text-center">
-            <img src="{{ asset('brand/examsphere-logo.png') }}" alt="ExamSphere" width="760" height="520" class="mx-auto h-20 w-auto">
+            <x-brand-stacked size="md" />
             <h1 class="font-display mt-1 text-2xl font-bold">Internship entrance exam slip</h1>
         </div>
 

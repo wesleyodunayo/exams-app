@@ -9,14 +9,14 @@
 
 @section('content')
 <h1 class="text-3xl">Lost your PIN?</h1>
-<p class="mt-2 text-slate-600 dark:text-slate-300">For staff who sat a promotion exam. Enter your file number and we will email you a code.</p>
+<p class="mt-2 text-slate-600 dark:text-slate-300">For {{ \App\Support\OrgType::people() }} who were added to an exam from a list. Enter your {{ \App\Support\OrgType::idWord() }} and we will email you a code.</p>
 
-@if (session('status'))<div class="mt-5 rounded-lg border border-green-300 bg-green-50 px-3.5 py-2.5 text-sm text-green-900 dark:border-green-700 dark:bg-green-950 dark:text-green-200" role="status">{{ session('status') }}</div>@endif
+@if (session('status'))<div class="mt-5 rounded-lg border border-emerald-300 bg-emerald-50 px-3.5 py-2.5 text-sm text-emerald-900 dark:border-emerald-700 dark:bg-emerald-950 dark:text-emerald-200" role="status">{{ session('status') }}</div>@endif
 @if ($errors->any())<div class="alert-error" role="alert">{{ $errors->first() }}</div>@endif
 
 <form method="POST" action="{{ route('myresults.send') }}">
     @csrf
-    <label for="file_number" class="field-label">File number</label>
+    <label for="file_number" class="field-label">{{ ucfirst(\App\Support\OrgType::idWord()) }}</label>
     <input id="file_number" name="file_number" value="{{ old('file_number') }}" required autofocus maxlength="30" autocomplete="off" autocapitalize="characters" spellcheck="false" class="field">
     <button type="submit" class="btn btn-primary mt-6 w-full py-3">Email me a code</button>
 </form>

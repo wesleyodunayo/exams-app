@@ -11,7 +11,7 @@
         @foreach ($rows as $row)
             <li class="py-3">
                 <p class="font-semibold">{{ $row['number'] }}. {{ $row['stem'] }}</p>
-                <p class="mt-1 {{ $row['right'] ? 'text-green-700 dark:text-green-400' : 'text-red-700 dark:text-red-400' }}">
+                <p class="mt-1 {{ $row['right'] ? 'text-emerald-700 dark:text-emerald-400' : 'text-red-700 dark:text-red-400' }}">
                     {{ $row['right'] ? 'Right' : 'Not right' }}. You chose: {{ $row['chosen'] !== '' ? $row['chosen'] : 'nothing' }}.
                     @unless ($row['right'])<span class="text-slate-600 dark:text-slate-300">The answer: {{ $row['correct'] }}.</span>@endunless
                 </p>

@@ -19,6 +19,7 @@ class AttemptQuestion extends Model
             'deadline_at' => 'datetime',
             'answered_at' => 'datetime',
             'is_correct' => 'boolean',
+            'flagged' => 'boolean',
             'marks_awarded' => 'decimal:2',
         ];
     }

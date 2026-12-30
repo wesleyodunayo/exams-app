@@ -9,8 +9,9 @@ RUN npm run build
 # --- Stage 2: PHP app ---
 FROM php:8.4-apache
 
-RUN apt-get update && apt-get install -y git unzip libpq-dev libzip-dev \
-    && docker-php-ext-install pdo pdo_pgsql pdo_mysql zip opcache \
+RUN apt-get update && apt-get install -y git unzip libpq-dev libzip-dev libpng-dev libjpeg62-turbo-dev \
+    && docker-php-ext-configure gd --with-jpeg \
+    && docker-php-ext-install pdo pdo_pgsql pdo_mysql zip gd opcache \
     && a2enmod rewrite
 
 # Keep compiled PHP in memory. Without this every request re-reads and recompiles Laravel,

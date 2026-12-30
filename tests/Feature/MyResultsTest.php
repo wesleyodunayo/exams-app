@@ -375,7 +375,7 @@ it('shows staff their result when they enter their file number and exam PIN', fu
 
     pinSignIn('f/900 ', $pin)->assertRedirect(route('myresults.show'));
 
-    test()->get(route('myresults.show'))->assertOk()->assertSee($f['exam']->title)->assertSee('Passed')->assertSee('General Knowledge')->assertSee('file number F/900');
+    test()->get(route('myresults.show'))->assertOk()->assertSee($f['exam']->title)->assertSee('Passed')->assertSee('General Knowledge')->assertSee('candidate ID F/900');
 });
 
 it('ends an older result session when another device signs in', function () {

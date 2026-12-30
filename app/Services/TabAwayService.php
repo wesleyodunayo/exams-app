@@ -9,6 +9,7 @@ use App\Models\AttemptEvent;
 use App\Support\Settings;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 
 /**
  * Time away from the exam tab, measured on the server.
@@ -112,6 +113,42 @@ class TabAwayService
             ->orderBy('id')
             ->get(['event_type', 'created_at']);
 
+        return $this->pair($events, $attempt);
+    }
+
+    /**
+     * How often, and for how long in all, each candidate was away, for a list of attempts.
+     *
+     * @param  Collection<int, Attempt>  $attempts
+     * @return Collection<int, array{times: int, seconds: int}> by attempt id
+     */
+    public function totals(Collection $attempts): Collection
+    {
+        $events = AttemptEvent::whereIn('attempt_id', $attempts->pluck('id'))
+            ->whereIn('event_type', ['tab_hidden', 'tab_visible'])
+            ->orderBy('id')
+            ->get(['attempt_id', 'event_type', 'created_at'])
+            ->groupBy('attempt_id');
+
+        return $attempts->mapWithKeys(function (Attempt $attempt) use ($events) {
+            $absences = $this->pair($events[$attempt->id] ?? collect(), $attempt);
+
+            return [$attempt->id => ['times' => count($absences), 'seconds' => array_sum(array_column($absences, 'seconds'))]];
+        });
+    }
+
+    /** "45s" or "3 min 20s" */
+    public static function duration(int $seconds): string
+    {
+        return $seconds < 60 ? $seconds.'s' : intdiv($seconds, 60).' min'.($seconds % 60 > 0 ? ' '.($seconds % 60).'s' : '');
+    }
+
+    /**
+     * @param  Collection<int, AttemptEvent>  $events  one attempt's departures and returns, in order
+     * @return list<array{from: Carbon, to: Carbon, seconds: int}>
+     */
+    private function pair(Collection $events, Attempt $attempt): array
+    {
         $absences = [];
         $from = null;
 

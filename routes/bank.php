@@ -1,15 +1,16 @@
 <?php
 
+use App\Enums\StaffRight;
 use App\Http\Controllers\Bank\QuestionController;
 use App\Http\Controllers\Bank\QuestionImportController;
 use App\Http\Controllers\Bank\TopicController;
 use App\Http\Middleware\EnsureStaffAccountReady;
-use App\Http\Middleware\EnsureStaffRole;
+use App\Http\Middleware\EnsureStaffRight;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('bank')
     ->name('bank.')
-    ->middleware(['auth', EnsureStaffAccountReady::class, EnsureStaffRole::class.':super_admin,exam_officer,question_author,reviewer'])
+    ->middleware(['auth', EnsureStaffAccountReady::class, EnsureStaffRight::any(StaffRight::WriteQuestions, StaffRight::ReviewQuestions)])
     ->group(function () {
         // Questions
         Route::get('questions', [QuestionController::class, 'index'])->name('questions.index');
@@ -34,8 +35,8 @@ Route::prefix('bank')
         Route::get('import/template', [QuestionImportController::class, 'template'])->name('import.template');
         Route::post('import', [QuestionImportController::class, 'store'])->name('import.store');
 
-        // Topics: exam officers and super admin only
-        Route::middleware(EnsureStaffRole::class.':super_admin,exam_officer')->group(function () {
+        // Topics: those who manage the question bank
+        Route::middleware(EnsureStaffRight::any(StaffRight::ManageQuestions))->group(function () {
             Route::get('topics', [TopicController::class, 'index'])->name('topics.index');
             Route::post('topics', [TopicController::class, 'store'])->name('topics.store');
             Route::get('topics/{topic}/edit', [TopicController::class, 'edit'])->name('topics.edit');

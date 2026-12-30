@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
  * total_marks is the final score that ranks and pass/fail use. raw_marks is the score from the
- * answers alone; the only difference between them is a tab-away penalty that was not waived.
+ * answers alone; between them are a tab-away penalty that was not waived, and marks staff took off.
  */
 class Result extends Model
 {
@@ -51,6 +51,12 @@ class Result extends Model
         return $this->hasMany(SectionResult::class);
     }
 
+    /** @return HasMany<ResultDeduction, $this> marks staff took off, including those given back since */
+    public function deductions(): HasMany
+    {
+        return $this->hasMany(ResultDeduction::class)->orderBy('id');
+    }
+
     public function penaltyWaivedBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'penalty_waived_by');
@@ -68,12 +74,18 @@ class Result extends Model
         return (float) $this->penalty_marks > 0;
     }
 
-    /** Marks actually taken off the total. */
+    /** Marks the tab-away penalty actually took off the total. */
     public function penaltyApplied(): float
     {
         return $this->hasPenalty() && ! $this->penalty_waived
-            ? round($this->rawMarks() - (float) $this->total_marks, 2)
+            ? round(min($this->rawMarks(), (float) $this->penalty_marks), 2)
             : 0.0;
+    }
+
+    /** Marks staff took off, beyond any tab-away penalty. */
+    public function deductionApplied(): float
+    {
+        return max(0.0, round($this->rawMarks() - $this->penaltyApplied() - (float) $this->total_marks, 2));
     }
 
     /** Why marks were taken, in words a candidate can follow. */

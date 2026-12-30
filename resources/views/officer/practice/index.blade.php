@@ -5,7 +5,7 @@
 @php $muted = 'text-slate-600 dark:text-slate-300'; @endphp
 
 @section('content')
-<x-page-head title="Practice exam" subtitle="The short exam anyone can try before exam day, on the real exam screen. Nothing is marked or saved.">
+<x-page-head title="Practice exam" :subtitle="\App\Support\OrgType::caption('practice')">
     <x-slot:actions>
         <a href="{{ route('practice.index') }}" target="_blank" class="btn btn-neutral btn-sm">Try it</a>
         @if ($questions->count() < \App\Models\PracticeQuestion::MAX_QUESTIONS)
@@ -21,7 +21,7 @@
 @php $active = $questions->where('is_active', true)->count(); @endphp
 <p class="mb-4 text-sm {{ $muted }}">
     {{ $active }} of {{ $questions->count() }} {{ \Illuminate\Support\Str::plural('question', $questions->count()) }} in use, {{ $seconds }} seconds each.
-    The time is set in <a href="{{ route('admin.settings.edit') }}" class="font-semibold text-blue-700 hover:underline dark:text-blue-300">System settings</a>{{ auth()->user()->role === 'super_admin' ? '' : ' by the super admin' }}.
+    The time is set in <a href="{{ route('admin.settings.edit') }}" class="font-semibold text-blue-700 hover:underline dark:text-blue-300">System settings</a>{{ auth()->user()->hasStaffRole(\App\Enums\StaffRole::SuperAdmin) ? '' : ' by the super admin' }}.
     @if ($active === 0)<b class="text-red-700 dark:text-red-400">With none in use, the practice exam is switched off.</b>@endif
 </p>
 
@@ -35,12 +35,12 @@
                     <div class="min-w-0 flex-1">
                         <p class="font-semibold">{{ $loop->iteration }}. {{ $q->stem }}</p>
                         <p class="mt-1 text-sm {{ $muted }}">{{ $q->typeLabel() }} · {{ implode(' · ', $q->options) }}</p>
-                        <p class="mt-0.5 text-sm text-green-700 dark:text-green-400">Correct: {{ $q->correctText() }}</p>
+                        <p class="mt-0.5 text-sm text-emerald-700 dark:text-emerald-400">Correct: {{ $q->correctText() }}</p>
                     </div>
                     <div class="flex shrink-0 items-center gap-3 text-sm">
                         @unless ($q->is_active)<span class="chip chip-muted">Not in use</span>@endunless
                         <a href="{{ route('officer.practice.edit', $q) }}" class="font-semibold text-blue-700 hover:underline dark:text-blue-400">Edit</a>
-                        <form method="POST" action="{{ route('officer.practice.destroy', $q) }}" onsubmit="return confirm('Delete this practice question?')">
+                        <form method="POST" action="{{ route('officer.practice.destroy', $q) }}" data-confirm="Delete this practice question?">
                             @csrf @method('DELETE')
                             <button class="font-semibold text-red-700 hover:underline dark:text-red-400">Delete</button>
                         </form>

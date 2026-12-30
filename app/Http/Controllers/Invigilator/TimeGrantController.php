@@ -9,6 +9,7 @@ use App\Models\AttemptEvent;
 use App\Models\ExamRegistration;
 use App\Models\ExamSession;
 use App\Services\TimeGrantService;
+use App\Support\OrgType;
 use App\Support\Settings;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -35,7 +36,7 @@ class TimeGrantController extends Controller
         $attempt = Attempt::where('exam_registration_id', $registration->id)->latest('id')->first();
 
         if (! $attempt) {
-            return redirect()->route('invigilator.sittings.show', $sitting)->with('error', 'This candidate has not started the exam, so there is no time to give back.');
+            return redirect()->route('invigilator.sittings.show', $sitting)->with('error', 'This '.OrgType::person().' has not started the exam, so there is no time to give back.');
         }
 
         $plan = $this->grants->plan($attempt);
@@ -82,8 +83,10 @@ class TimeGrantController extends Controller
 
         $what = match ($done['mode']) {
             'extend' => "Question {$done['position']} now has {$done['seconds']} seconds.",
-            'reopen_submitted' => "The exam was reopened at question {$done['position']} with {$done['seconds']} seconds. Ask the candidate to refresh their page.",
-            default => "Question {$done['position']} was put back with {$done['seconds']} seconds. Ask the candidate to refresh their page.",
+            'extend_exam' => "The exam now has {$done['seconds']} more seconds.",
+            'reopen_exam' => "The exam was reopened with {$done['seconds']} seconds. Ask the ".OrgType::person().' to refresh their page.',
+            'reopen_submitted' => "The exam was reopened at question {$done['position']} with {$done['seconds']} seconds. Ask the ".OrgType::person().' to refresh their page.',
+            default => "Question {$done['position']} was put back with {$done['seconds']} seconds. Ask the ".OrgType::person().' to refresh their page.',
         };
 
         return redirect()->route('invigilator.sittings.show', $sitting)->with('status', $what);
@@ -99,7 +102,7 @@ class TimeGrantController extends Controller
         return $this->attempt($sitting, function () use ($request, $sitting, $data) {
             $this->grants->pause($sitting, $request->user(), $data['reason']);
 
-            return 'The sitting is paused. Every clock is stopped and candidates see a waiting screen.';
+            return 'The sitting is paused. Every clock is stopped and '.OrgType::people().' see a waiting screen.';
         });
     }
 
@@ -126,8 +129,8 @@ class TimeGrantController extends Controller
             $done = $this->grants->grantAll($sitting, $request->user(), (int) $data['seconds'], $data['reason']);
 
             return $done['given'] === 0
-                ? 'Nobody needed time back. Only candidates whose connection looks to have been lost are changed.'
-                : "{$done['given']} candidate(s) were given time back. {$done['skipped']} were left alone because they did not look affected. Ask the affected candidates to refresh their page.";
+                ? 'Nobody needed time back. Only '.OrgType::people().' whose connection looks to have been lost are changed.'
+                : "{$done['given']} ".OrgType::person()."(s) were given time back. {$done['skipped']} were left alone because they did not look affected. Ask the affected ".OrgType::people().' to refresh their page.';
         });
     }
 

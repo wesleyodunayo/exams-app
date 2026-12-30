@@ -75,6 +75,13 @@ return [
     'force_https' => (bool) env('FORCE_HTTPS', true),
 
     /*
+    | Where staff download the ExamSphere Exam Hall setup program, made with exams:hall-setup. An exam's page
+    | links to it once this is set.
+    */
+
+    'hall_setup_url' => env('HALL_SETUP_URL'),
+
+    /*
     |--------------------------------------------------------------------------
     | Application Locale Configuration
     |--------------------------------------------------------------------------

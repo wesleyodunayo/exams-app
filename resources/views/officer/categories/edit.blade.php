@@ -16,7 +16,7 @@
 
         <label for="kind" class="mb-1 mt-3 block text-sm font-semibold">Type</label>
         <select id="kind" name="kind" class="{{ $input }}">
-            @foreach (\App\Models\ExamCategory::KINDS as $value => $label)
+            @foreach (\App\Models\ExamCategory::kindsFor($category->kind) as $value => $label)
                 <option value="{{ $value }}" @selected(old('kind', $category->kind) === $value)>{{ $label }}</option>
             @endforeach
         </select>

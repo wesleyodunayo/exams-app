@@ -7,6 +7,7 @@ use App\Models\AttemptEvent;
 use App\Models\AuditLog;
 use App\Models\ExamRegistration;
 use App\Support\AuditCatalog;
+use App\Support\OrgType;
 use Illuminate\View\View;
 
 class CandidateHistoryController extends Controller
@@ -16,7 +17,7 @@ class CandidateHistoryController extends Controller
         $registration->load(['exam', 'examSession', 'attempts']);
 
         $candidate = $registration->candidate;
-        $name = $candidate?->full_name ?? 'Candidate';
+        $name = $candidate?->full_name ?? ucfirst(OrgType::person());
         $number = $candidate?->file_number ?? $candidate?->application_number;
 
         // What staff did to this registration

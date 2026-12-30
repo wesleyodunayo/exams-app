@@ -5,6 +5,8 @@ namespace App\Http\Controllers\Candidate;
 use App\Http\Controllers\Controller;
 use App\Http\Middleware\CandidateAuth;
 use App\Models\ExamRegistration;
+use App\Support\CentreNetwork;
+use App\Support\Settings;
 use App\Support\SingleDeviceSession;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -55,7 +57,7 @@ class CandidateLoginController extends Controller
         if (! $registration || ! $registration->pinIsValid($data['pin'])) {
             RateLimiter::hit($throttleKey, 60);
 
-            if ($registration && $registration->recordFailedPin(\App\Support\Settings::int('exam.max_wrong_pins'))) {
+            if ($registration && $registration->recordFailedPin(Settings::int('exam.max_wrong_pins'))) {
                 throw ValidationException::withMessages([
                     'exam_number' => 'Too many wrong PINs. This account is now locked. Please ask an invigilator to unlock it.',
                 ]);
@@ -69,6 +71,19 @@ class CandidateLoginController extends Controller
 
         RateLimiter::clear($throttleKey);
         $registration->resetPinAttempts();
+
+        if ($registration->exam?->isInHall()) {
+            throw ValidationException::withMessages([
+                'exam_number' => 'This exam is taking place at the exam hall. Please sign in on a computer in the hall.',
+            ]);
+        }
+
+        // The right PIN, from the wrong place: not a wrong PIN, but no exam either
+        if (! CentreNetwork::allows($registration, $request->ip())) {
+            CentreNetwork::recordRefusal($registration, $request->ip(), 'signing in');
+
+            throw ValidationException::withMessages(['exam_number' => CentreNetwork::REFUSED]);
+        }
 
         $request->session()->regenerate();
         $sessionToken = SingleDeviceSession::token($request);

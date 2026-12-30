@@ -34,9 +34,9 @@ class SettingsController extends Controller
                 })->values();
 
             return $group + ['items' => $items];
-        });
+        })->filter(fn (array $group) => $group['items']->isNotEmpty());
 
-        return view('admin.settings.edit', ['groups' => $groups, 'anyChanged' => $saved->isNotEmpty()]);
+        return view('admin.settings.edit', ['groups' => $groups, 'anyChanged' => $saved->keys()->intersect(array_keys($this->settings->definitions()))->isNotEmpty()]);
     }
 
     public function update(Request $request): RedirectResponse
